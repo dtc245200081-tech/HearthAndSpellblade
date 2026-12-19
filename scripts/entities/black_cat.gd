@@ -131,9 +131,15 @@ func _process(delta: float) -> void:
 				offset = Vector2(38.0, -4.0 + sin(_time * 2.6) * 4.0)
 			elif target_player.facing_view == WitchPlayer.FacingView.BACK:
 				offset = Vector2(34.0, 10.0 + sin(_time * 2.4) * 3.0)
-			global_position = global_position.lerp(target_player.global_position + offset, 5.2 * delta)
-			var use_front := target_player.facing_view in [WitchPlayer.FacingView.FRONT, WitchPlayer.FacingView.BACK]
-			_set_front_view(use_front, target_player.facing)
+			var desired := target_player.global_position + offset
+			var dist := global_position.distance_to(desired)
+			# Smooth fast catch-up after Star Blink teleport so companion stays tightly synced!
+			var follow_rate := 12.0 if dist > 95.0 else 6.2
+			global_position = global_position.lerp(desired, follow_rate * delta)
+			var move_dx := desired.x - global_position.x
+			var use_front := target_player.facing_view in [WitchPlayer.FacingView.FRONT, WitchPlayer.FacingView.BACK] and absf(move_dx) < 18.0
+			var dir_x := move_dx if absf(move_dx) >= 8.0 else target_player.facing
+			_set_front_view(use_front, dir_x)
 		State.INFUSE_BLADE:
 			scale = Vector2.ONE
 			var angle := _state_timer * 18.0
@@ -172,20 +178,23 @@ func _on_blade_infused(element_name: String, _duration: float) -> void:
 
 func _on_detonate_requested(_element_name: String) -> void:
 	var enemies := get_tree().get_nodes_in_group("enemies")
-	_beam_targets.clear()
-	var any_marked := false
+	var marked_enemies: Array = []
 	for e in enemies:
 		if is_instance_valid(e) and e.has_method("get_mark_stacks") and e.get_mark_stacks() > 0:
-			any_marked = true
-			_beam_targets.append(e.global_position + Vector2(0, -24))
-			e.detonate_marks()
+			marked_enemies.append(e)
 
-	if not any_marked:
-		EventBus.status_banner.emit("Chưa có quái bị gắn Ấn Cổ Ngữ (chém Combo 3 / Tráng kiếm trước)!", Color("#C7B8FF"))
+	if marked_enemies.is_empty():
+		EventBus.status_banner.emit("Chưa có quái bị gắn Ấn Cổ Ngữ (chém Combo 3 / Skill / Tráng kiếm trước)!", Color("#C7B8FF"))
 		return
 
 	if not GameState.spend_cat_mana(10.0):
+		EventBus.status_banner.emit("Cần 10 Linh lực Mèo để Nổ Ấn! (Parry hồi +25)", Color("#FFE066"))
 		return
+
+	_beam_targets.clear()
+	for e in marked_enemies:
+		_beam_targets.append(e.global_position + Vector2(0, -24))
+		e.detonate_marks()
 
 	state = State.CAST_DETONATE
 	_state_timer = 0.0

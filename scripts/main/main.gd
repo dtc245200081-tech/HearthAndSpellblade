@@ -19,6 +19,7 @@ var _witch: WitchPlayer
 var _cat: BlackCat
 var _fireflies: Array[Dictionary] = []
 var _firefly_layer: Node2D
+var _aim_reticle: Node2D
 var _parry_sparks: GPUParticles2D
 
 # HUD Refs
@@ -44,6 +45,7 @@ func _ready() -> void:
 	_build_fireflies()
 	_build_entities()
 	_build_parry_sparks()
+	_build_aim_reticle()
 	_build_hud()
 
 	EventBus.hitstop_requested.connect(_on_hitstop)
@@ -256,6 +258,35 @@ func _build_parry_sparks() -> void:
 	add_child(_parry_sparks)
 
 
+func _build_aim_reticle() -> void:
+	_aim_reticle = Node2D.new()
+	_aim_reticle.z_index = 20
+	var rmat := CanvasItemMaterial.new()
+	rmat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	rmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_aim_reticle.material = rmat
+	_aim_reticle.draw.connect(_draw_aim_reticle)
+	add_child(_aim_reticle)
+
+
+func _draw_aim_reticle() -> void:
+	if _witch == null or not _witch._mouse_active:
+		return
+	var mpos := get_global_mouse_position()
+	var col := Color("#88B8FF") if _witch.infusion.current_element == GameState.Element.NONE else _witch.infusion.get_color()
+	var pulse := 0.72 + 0.28 * sin(Time.get_ticks_msec() * 0.008)
+	var hdr := Color(col.r * 1.45, col.g * 1.45, col.b * 1.75, 0.75 * pulse)
+	var core := Color(1.7, 1.75, 2.0, 0.90)
+	# Crisp 4-point tiny star crosshair
+	var r_in := 3.0
+	var r_out := 7.0
+	_aim_reticle.draw_line(mpos + Vector2(-r_out, 0), mpos + Vector2(-r_in, 0), hdr, 1.3)
+	_aim_reticle.draw_line(mpos + Vector2(r_in, 0), mpos + Vector2(r_out, 0), hdr, 1.3)
+	_aim_reticle.draw_line(mpos + Vector2(0, -r_out), mpos + Vector2(0, -r_in), hdr, 1.3)
+	_aim_reticle.draw_line(mpos + Vector2(0, r_in), mpos + Vector2(0, r_out), hdr, 1.3)
+	_aim_reticle.draw_circle(mpos, 1.2, core)
+
+
 func _build_hud() -> void:
 	var hud := CanvasLayer.new()
 	hud.layer = 10
@@ -429,6 +460,8 @@ func _process(delta: float) -> void:
 	_firefly_layer.visible = _time_mode != TimeMode.DAY
 	if _firefly_layer.visible:
 		_firefly_layer.queue_redraw()
+	if _aim_reticle != null:
+		_aim_reticle.queue_redraw()
 
 	if _banner_timer > 0.0:
 		_banner_timer -= delta

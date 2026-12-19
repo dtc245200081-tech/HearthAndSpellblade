@@ -9,8 +9,8 @@ WITCH_OUT = r"c:\Users\ADMIN_LaptopEDG\Documents\HearthAndSpellblade\assets\spri
 FX_OUT = r"c:\Users\ADMIN_LaptopEDG\Documents\HearthAndSpellblade\assets\sprites\fx"
 PREVIEW_DIR = r"C:\Users\ADMIN_LaptopEDG\.gemini\antigravity\brain\2c308f52-c274-4397-a36c-012e3183bedd\scratch"
 
-FW_CHAR, FH_CHAR = 128, 96
-FOOT_Y = 92
+FW_CHAR, FH_CHAR = 144, 128
+FOOT_Y = 112
 TARGET_CHAR_H = 74
 
 # Uploaded files
@@ -232,15 +232,13 @@ def process_char_sheet(src_path, out_prefix, row_xs, row_ys, is_checkerboard=Fal
         nw = max(1, int(round(cropped.width * scale)))
         nh = max(1, int(round(cropped.height * scale)))
 
-        # If a big spell burst frame exceeds 128x96 slightly, shrink gently ONLY if necessary to avoid ugly clipping
-        fit_sc = min(1.0, (FW_CHAR - 2) / nw, (FH_CHAR - 2) / nh)
-        fsc = scale * fit_sc
+        # Keep character body 1:1 identical 74px scale across EVERY frame (never shrink body for tall VFX!)
+        fsc = scale
         nw = max(1, int(round(cropped.width * fsc)))
         nh = max(1, int(round(cropped.height * fsc)))
         small = premult_resize(cropped, (nw, nh), keep_soft_alpha=False)
 
         if align_per_frame:
-            # Place witch body center at FW_CHAR/2 and boots at FOOT_Y (allowing levitation on blink frame 6)
             body_cx_in_crop = (cx_i - bb[0]) * fsc
             body_bot_in_crop = (bot_i - bb[1]) * fsc
             px = int(round(FW_CHAR * 0.5 - body_cx_in_crop))
@@ -249,9 +247,10 @@ def process_char_sheet(src_path, out_prefix, row_xs, row_ys, is_checkerboard=Fal
             px = (FW_CHAR - nw) // 2
             py = (FH_CHAR - nh) // 2
 
-        px = max(0, min(px, FW_CHAR - nw))
-        py = max(0, min(py, FH_CHAR - nh))
-        strip.paste(small, (i * FW_CHAR + px, py), small)
+        # Paste cleanly into frame canvas (clipping only outermost 1-2px glow tips if huge, never shifting boots!)
+        frame_canvas = Image.new("RGBA", (FW_CHAR, FH_CHAR), (0, 0, 0, 0))
+        frame_canvas.paste(small, (px, py), small)
+        strip.paste(frame_canvas, (i * FW_CHAR, 0), frame_canvas)
 
     os.makedirs(WITCH_OUT, exist_ok=True)
     strip.save(os.path.join(WITCH_OUT, f"{out_prefix}_diffuse.png"))
@@ -359,6 +358,24 @@ if __name__ == "__main__":
         row_ys=[0, 512, 1024],
         is_checkerboard=True, ref_frame=0
     )
+    # Trim tiny neighbor-cell edge slivers cleanly on frames 2, 3, 5
+    for suf in ["_diffuse.png", "_normal.png", "_emission.png"]:
+        fpath = os.path.join(WITCH_OUT, f"witch_skill_blink{suf}")
+        im_b = Image.open(fpath).convert("RGBA")
+        arr_b = np.asarray(im_b).copy()
+        for fi, wcut in [(2, 18), (3, 20), (5, 32)]:
+            x0 = fi * FW_CHAR
+            if suf == "_diffuse.png":
+                arr_b[:, x0:x0 + wcut, 3] = 0
+            elif suf == "_emission.png":
+                arr_b[:, x0:x0 + wcut, :3] = 0
+            else:
+                arr_b[:, x0:x0 + wcut, :3] = [128, 128, 255]
+        out_b = Image.fromarray(arr_b)
+        if suf != "_diffuse.png":
+            out_b = out_b.convert("RGB")
+        out_b.save(fpath)
+    s_e = Image.open(os.path.join(WITCH_OUT, "witch_skill_blink_diffuse.png")).convert("RGBA")
     save_preview(s_e, FW_CHAR, FH_CHAR, 4, "preview_skill_blink.png")
 
     # 4. R – Mưa Sao cast (4x2 transparent RGBA)

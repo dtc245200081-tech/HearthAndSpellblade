@@ -68,21 +68,27 @@ var aim_dir: Vector2 = Vector2.DOWN
 
 var _state_timer: float = 0.0
 var _attack_buffer: float = 0.0
+var _parry_buffer: float = 0.0
+var _queued_skill: String = ""
+var _queued_skill_timer: float = 0.0
 var _combo_queued: bool = false
+var _lunge_applied: bool = false
 var _attack_hit_ids: Dictionary = {}
 var _wave_spawned: bool = false
 var _slash_spawned: bool = false
 var _walk_timer: float = 0.0
-var _walk_seq := [0, 1, 2, 1]
-var _walk_idx: int = 0
 var _parry_elapsed: float = 0.0
 var _invuln_timer: float = 0.0
 var _infuse_target_element: int = GameState.Element.FIRE
 var _infuse_applied: bool = false
 var _parry_ring_alpha: float = 0.0
 var _weapon_drawn: bool = false
+var _lift_y: float = 0.0
+var _mouse_active: bool = false
 
 var infusion: SwordInfusionComponent
+var _shadow: Polygon2D
+var _aim_arc_node: Node2D
 var _front_sprite: Sprite2D
 var _front_em: Sprite2D
 var _front_em_mat: ShaderMaterial
@@ -163,16 +169,27 @@ func _ready() -> void:
 
 
 func _build_visuals() -> void:
-	# Soft elliptical ground contact shadow
-	var shadow := Polygon2D.new()
+	# Soft elliptical ground contact shadow (scales dynamically during levitation & blink!)
+	_shadow = Polygon2D.new()
 	var spts := PackedVector2Array()
 	for i in range(16):
 		var a := TAU * i / 16.0
 		spts.append(Vector2(cos(a) * 18.0, sin(a) * 5.0))
-	shadow.polygon = spts
-	shadow.color = Color(0.04, 0.04, 0.09, 0.45)
-	shadow.position = Vector2(0, -1)
-	add_child(shadow)
+	_shadow.polygon = spts
+	_shadow.color = Color(0.04, 0.04, 0.09, 0.45)
+	_shadow.position = Vector2(0, -1)
+	add_child(_shadow)
+
+	# Subtle ground starlight aim arc pointing toward the mouse cursor
+	_aim_arc_node = Node2D.new()
+	_aim_arc_node.position = Vector2(0, -2)
+	_aim_arc_node.z_index = -2
+	var am_mat := CanvasItemMaterial.new()
+	am_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	am_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_aim_arc_node.material = am_mat
+	_aim_arc_node.draw.connect(_draw_ground_aim_arc)
+	add_child(_aim_arc_node)
 
 	# 1. Front View (Idle / Walk South — NO WEAPON!)
 	_front_sprite = Sprite2D.new()
@@ -284,7 +301,7 @@ func _build_visuals() -> void:
 	)
 	_walk_left_sprite.hframes = 8
 	_walk_left_sprite.centered = false
-	_walk_left_sprite.offset = Vector2(-48, -92)
+	_walk_left_sprite.offset = Vector2(-44, -92)
 	add_child(_walk_left_sprite)
 
 	_walk_left_em = Sprite2D.new()
@@ -292,7 +309,7 @@ func _build_visuals() -> void:
 	_walk_left_em.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_walk_left_em.hframes = 8
 	_walk_left_em.centered = false
-	_walk_left_em.offset = Vector2(-48, -92)
+	_walk_left_em.offset = Vector2(-44, -92)
 	_walk_left_em.material = _walk_em_mat
 	add_child(_walk_left_em)
 
@@ -357,7 +374,7 @@ func _build_visuals() -> void:
 	_back_atk_em.material = _atk_em_mat
 	add_child(_back_atk_em)
 
-	# 4d. Astral Skill Sprite Sheets (8 frames each, 128x96, natively face RIGHT!)
+	# 4d. Astral Skill Sprite Sheets (8 frames each, 144x128, locked 74px body height, foot_y=112, natively face RIGHT!)
 	_skill_em_mat = SpriteHelper.make_emission_material(1.85, Color("#88B4FF"), 0.0, 4.0, 0.14)
 
 	_skill_q_sprite = Sprite2D.new()
@@ -367,7 +384,7 @@ func _build_visuals() -> void:
 	)
 	_skill_q_sprite.hframes = 8
 	_skill_q_sprite.centered = false
-	_skill_q_sprite.offset = Vector2(-64, -92)
+	_skill_q_sprite.offset = Vector2(-72, -112)
 	add_child(_skill_q_sprite)
 
 	_skill_q_em = Sprite2D.new()
@@ -375,7 +392,7 @@ func _build_visuals() -> void:
 	_skill_q_em.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_skill_q_em.hframes = 8
 	_skill_q_em.centered = false
-	_skill_q_em.offset = Vector2(-64, -92)
+	_skill_q_em.offset = Vector2(-72, -112)
 	_skill_q_em.material = _skill_em_mat
 	add_child(_skill_q_em)
 
@@ -386,7 +403,7 @@ func _build_visuals() -> void:
 	)
 	_skill_w_sprite.hframes = 8
 	_skill_w_sprite.centered = false
-	_skill_w_sprite.offset = Vector2(-64, -92)
+	_skill_w_sprite.offset = Vector2(-72, -112)
 	add_child(_skill_w_sprite)
 
 	_skill_w_em = Sprite2D.new()
@@ -394,7 +411,7 @@ func _build_visuals() -> void:
 	_skill_w_em.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_skill_w_em.hframes = 8
 	_skill_w_em.centered = false
-	_skill_w_em.offset = Vector2(-64, -92)
+	_skill_w_em.offset = Vector2(-72, -112)
 	_skill_w_em.material = _skill_em_mat
 	add_child(_skill_w_em)
 
@@ -405,7 +422,7 @@ func _build_visuals() -> void:
 	)
 	_skill_blink_sprite.hframes = 8
 	_skill_blink_sprite.centered = false
-	_skill_blink_sprite.offset = Vector2(-64, -92)
+	_skill_blink_sprite.offset = Vector2(-72, -112)
 	add_child(_skill_blink_sprite)
 
 	_skill_blink_em = Sprite2D.new()
@@ -413,7 +430,7 @@ func _build_visuals() -> void:
 	_skill_blink_em.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_skill_blink_em.hframes = 8
 	_skill_blink_em.centered = false
-	_skill_blink_em.offset = Vector2(-64, -92)
+	_skill_blink_em.offset = Vector2(-72, -112)
 	_skill_blink_em.material = _skill_em_mat
 	add_child(_skill_blink_em)
 
@@ -424,7 +441,7 @@ func _build_visuals() -> void:
 	)
 	_skill_r_sprite.hframes = 8
 	_skill_r_sprite.centered = false
-	_skill_r_sprite.offset = Vector2(-64, -92)
+	_skill_r_sprite.offset = Vector2(-72, -112)
 	add_child(_skill_r_sprite)
 
 	_skill_r_em = Sprite2D.new()
@@ -432,7 +449,7 @@ func _build_visuals() -> void:
 	_skill_r_em.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_skill_r_em.hframes = 8
 	_skill_r_em.centered = false
-	_skill_r_em.offset = Vector2(-64, -92)
+	_skill_r_em.offset = Vector2(-72, -112)
 	_skill_r_em.material = _skill_em_mat
 	add_child(_skill_r_em)
 
@@ -650,11 +667,26 @@ func _update_facing_from_vec(dir: Vector2) -> void:
 	if dir.length_squared() < 0.01:
 		return
 	aim_dir = dir.normalized()
-	if absf(dir.x) >= absf(dir.y):
-		facing = 1.0 if dir.x > 0 else -1.0
-		facing_view = FacingView.RIGHT if dir.x > 0 else FacingView.LEFT
+	# Always sync horizontal flip (left/right) even on steep vertical diagonals so skills & projectiles match!
+	if absf(aim_dir.x) > 0.08:
+		facing = 1.0 if aim_dir.x > 0.0 else -1.0
+	# Slight horizontal preference (1.10) avoids awkward flicker at 45-degree diagonals
+	if absf(aim_dir.x) * 1.10 >= absf(aim_dir.y):
+		facing_view = FacingView.RIGHT if aim_dir.x >= 0.0 else FacingView.LEFT
 	else:
-		facing_view = FacingView.FRONT if dir.y > 0 else FacingView.BACK
+		facing_view = FacingView.FRONT if aim_dir.y > 0.0 else FacingView.BACK
+	_sync_directional_nodes()
+
+
+func _sync_directional_nodes() -> void:
+	if _sword_light != null:
+		_sword_light.position = aim_dir * (24.0 if _weapon_drawn else 8.0) + Vector2(0.0, -28.0 + _lift_y)
+	if _blade_particles != null and _sword_light != null:
+		_blade_particles.position = _sword_light.position
+	if _parry_fx != null:
+		_parry_fx.position = Vector2(0.0, -26.0 + _lift_y) + aim_dir * 18.0
+	if _hitbox_shape != null:
+		_hitbox_shape.position = Vector2(0.0, -14.0) + aim_dir * 30.0
 
 
 func _emit_hud_state() -> void:
@@ -666,30 +698,59 @@ func _set_state(new_state: int) -> void:
 	state = new_state
 	_state_timer = 0.0
 	_combo_queued = false
+	_lunge_applied = false
 	_attack_hit_ids.clear()
 	_wave_spawned = false
 	_slash_spawned = false
 	_skill_action_done = false
 	_hitbox.monitoring = false
+	_lift_y = 0.0
 	_weapon_drawn = new_state in [
 		State.COMBO_1, State.COMBO_2, State.COMBO_3,
 		State.PARRY_STANCE, State.PARRY_COUNTER, State.INFUSING,
 		State.SKILL_Q, State.SKILL_W, State.SKILL_E, State.SKILL_R, State.SKILL_ULT
 	]
-	# When ANY action finishes and character returns to IDLE, always face FRONT (trực diện) cleanly!
+	# Preserve facing direction naturally when entering IDLE (no jarring snap to FRONT!)
 	if new_state == State.IDLE:
-		facing_view = FacingView.FRONT
-		aim_dir = Vector2.DOWN
 		_idle_phase = 0
 		_idle_timer = 0.0
 		_idle_anim_elapsed = 0.0
-		_front_sprite.scale = Vector2.ONE
-		_front_em.scale = Vector2.ONE
-		_back_sprite.scale = Vector2.ONE
-		_back_em.scale = Vector2.ONE
 		_hand_sword_pivot.visible = false
 		_hand_sword_pivot_2.visible = false
+	elif new_state == State.RUN:
+		_walk_timer = 0.0
+	_sync_directional_nodes()
 	_emit_hud_state()
+
+
+func _finish_action(move_vec: Vector2) -> void:
+	# Consume buffered actions first for snappy combat chaining!
+	if _queued_skill_timer > 0.0 and _queued_skill != "":
+		var sk := _queued_skill
+		_queued_skill = ""
+		_queued_skill_timer = 0.0
+		if sk == "q" and _try_cast_skill_q(move_vec):
+			return
+		if sk == "w" and _try_cast_skill_w():
+			return
+		if sk == "r" and _try_cast_skill_r(move_vec):
+			return
+		if sk == "ult" and _try_cast_skill_ult():
+			return
+	if _parry_buffer > 0.0:
+		_parry_buffer = 0.0
+		_start_parry(move_vec)
+		return
+	if _attack_buffer > 0.0:
+		_start_combo_1(move_vec)
+		return
+	# Seamless direct transition into RUN when WASD is held (eliminates 1-frame IDLE stutter!)
+	if move_vec.length() > 0.1:
+		_update_facing_from_vec(move_vec)
+		_set_state(State.RUN)
+		_apply_sprite_mode(false, 1, 0.0)
+	else:
+		_set_state(State.IDLE)
 
 
 func _physics_process(delta: float) -> void:
@@ -697,6 +758,12 @@ func _physics_process(delta: float) -> void:
 		_invuln_timer -= delta
 	if _attack_buffer > 0.0:
 		_attack_buffer -= delta
+	if _parry_buffer > 0.0:
+		_parry_buffer -= delta
+	if _queued_skill_timer > 0.0:
+		_queued_skill_timer -= delta
+		if _queued_skill_timer <= 0.0:
+			_queued_skill = ""
 	if _parry_ring_alpha > 0.0:
 		_parry_ring_alpha = maxf(_parry_ring_alpha - delta * 3.5, 0.0)
 		_parry_fx.queue_redraw()
@@ -710,27 +777,47 @@ func _physics_process(delta: float) -> void:
 		GameState.add_stamina(22.0 * delta)
 	GameState.add_cat_mana(2.2 * delta)
 
+	var move_vec := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+
+	# Buffer combat inputs cleanly across state boundaries
 	if Input.is_action_just_pressed("attack"):
 		_attack_buffer = INPUT_BUFFER_TIME
 		if state in [State.COMBO_1, State.COMBO_2]:
 			_combo_queued = true
+	if Input.is_action_just_pressed("parry"):
+		_parry_buffer = INPUT_BUFFER_TIME
+	if Input.is_action_just_pressed("skill_q"):
+		_queued_skill = "q"
+		_queued_skill_timer = 0.14
+	elif Input.is_action_just_pressed("skill_w"):
+		_queued_skill = "w"
+		_queued_skill_timer = 0.14
+	elif Input.is_action_just_pressed("skill_r"):
+		_queued_skill = "r"
+		_queued_skill_timer = 0.14
+	elif Input.is_action_just_pressed("skill_ult"):
+		_queued_skill = "ult"
+		_queued_skill_timer = 0.14
 
-	var move_vec := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-
-	# Allow Space/Shift – Tinh Bộ (Star Blink) to cancel normal combos (replaces separate Dash)!
+	# Space/Shift – Tinh Bộ (Star Blink) can cancel normal attacks & movement immediately (NO early return!)
 	if (Input.is_action_just_pressed("skill_e") or Input.is_action_just_pressed("dash")) and state in [State.IDLE, State.RUN, State.COMBO_1, State.COMBO_2, State.COMBO_3]:
-		if _try_cast_skill_e(move_vec):
-			return
+		_try_cast_skill_e(move_vec)
 
 	if state in [State.IDLE, State.RUN]:
-		if Input.is_action_just_pressed("skill_q") and _try_cast_skill_q(move_vec):
-			return
-		elif Input.is_action_just_pressed("skill_w") and _try_cast_skill_w():
-			return
-		elif Input.is_action_just_pressed("skill_r") and _try_cast_skill_r(move_vec):
-			return
-		elif Input.is_action_just_pressed("skill_ult") and _try_cast_skill_ult():
-			return
+		if _queued_skill_timer > 0.0 and _queued_skill != "":
+			var sk := _queued_skill
+			var cast_ok := false
+			if sk == "q":
+				cast_ok = _try_cast_skill_q(move_vec)
+			elif sk == "w":
+				cast_ok = _try_cast_skill_w()
+			elif sk == "r":
+				cast_ok = _try_cast_skill_r(move_vec)
+			elif sk == "ult":
+				cast_ok = _try_cast_skill_ult()
+			if cast_ok:
+				_queued_skill = ""
+				_queued_skill_timer = 0.0
 		elif Input.is_action_just_pressed("infuse_fire"):
 			_try_start_infusion(GameState.Element.FIRE)
 		elif Input.is_action_just_pressed("infuse_ice"):
@@ -748,65 +835,87 @@ func _physics_process(delta: float) -> void:
 		State.RUN:
 			_handle_run(move_vec, delta)
 		State.DASH:
-			_handle_dash(delta)
+			_handle_dash(move_vec, delta)
 		State.COMBO_1:
-			_handle_combo(delta, 1)
+			_handle_combo(move_vec, delta, 1)
 		State.COMBO_2:
-			_handle_combo(delta, 2)
+			_handle_combo(move_vec, delta, 2)
 		State.COMBO_3:
-			_handle_combo(delta, 3)
+			_handle_combo(move_vec, delta, 3)
 		State.PARRY_STANCE:
-			_handle_parry(delta)
+			_handle_parry(move_vec, delta)
 		State.PARRY_COUNTER:
-			_handle_parry_counter(delta)
+			_handle_parry_counter(move_vec, delta)
 		State.INFUSING:
-			_handle_infusing(delta)
+			_handle_infusing(move_vec, delta)
 		State.SKILL_Q:
-			_handle_skill_q(delta)
+			_handle_skill_q(move_vec, delta)
 		State.SKILL_W:
-			_handle_skill_w(delta)
+			_handle_skill_w(move_vec, delta)
 		State.SKILL_E:
-			_handle_skill_e(delta)
+			_handle_skill_e(move_vec, delta)
 		State.SKILL_R:
-			_handle_skill_r(delta)
+			_handle_skill_r(move_vec, delta)
 		State.SKILL_ULT:
-			_handle_skill_ult(delta)
+			_handle_skill_ult(move_vec, delta)
 
 	move_and_slide()
 	global_position.x = clampf(global_position.x, BOUNDS_MIN.x, BOUNDS_MAX.x)
 	global_position.y = clampf(global_position.y, BOUNDS_MIN.y, BOUNDS_MAX.y)
 
-	# Light intensity responds to sheathed vs drawn sword!
+	# Sync ground shadow dynamically with levitation height!
+	var lift_ratio := clampf(-_lift_y / 28.0, 0.0, 1.0)
+	var sh_sc := lerpf(1.0, 0.58, lift_ratio)
+	_shadow.scale = Vector2(sh_sc, sh_sc)
+	_shadow.color.a = lerpf(0.45, 0.22, lift_ratio)
+
+	# Sync directional lighting, particles, parry arc & hitbox cleanly every physics tick
 	var base_e := infusion.get_light_energy() if _weapon_drawn else (1.05 if infusion.current_element != GameState.Element.NONE else 0.78)
 	_sword_light.energy = lerpf(_sword_light.energy, base_e, 10.0 * delta)
-	_sword_light.position = aim_dir * (24.0 if _weapon_drawn else 8.0) + Vector2(0, -28.0)
-	_blade_particles.position = _sword_light.position
-	_parry_fx.position = Vector2(0, -26.0) + aim_dir * 18.0
-	_hitbox_shape.position = Vector2(0, -14.0) + aim_dir * 32.0
+	_sync_directional_nodes()
+	_aim_arc_node.queue_redraw()
+
+
+func _start_combo_1(move_vec: Vector2) -> void:
+	var mdir := _get_mouse_aim_dir()
+	_update_facing_from_vec(mdir if mdir.length() > 0.1 else move_vec)
+	_attack_buffer = 0.0
+	GameState.spend_stamina(6.0)
+	AudioManager.play("sword_whoosh_1", -3.0)
+	_set_state(State.COMBO_1)
+	_apply_sprite_mode(true, 0, 0.0)
+
+
+func _start_parry(move_vec: Vector2) -> void:
+	var mdir := _get_mouse_aim_dir()
+	_update_facing_from_vec(mdir if mdir.length() > 0.1 else move_vec)
+	_parry_buffer = 0.0
+	_parry_elapsed = 0.0
+	_parry_ring_alpha = 1.0
+	_parry_fx.queue_redraw()
+	AudioManager.play("parry_stance", -5.0)
+	_set_state(State.PARRY_STANCE)
+	_apply_sprite_mode(true, 0 if facing_view == FacingView.FRONT else 1, 0.0)
 
 
 func _check_combat_transitions(move_vec: Vector2) -> bool:
-	if _attack_buffer > 0.0:
-		var mdir := _get_mouse_aim_dir()
-		_update_facing_from_vec(mdir if mdir.length() > 0.1 else move_vec)
-		_attack_buffer = 0.0
-		GameState.spend_stamina(6.0)
-		AudioManager.play("sword_whoosh_1", -3.0)
-		_set_state(State.COMBO_1)
+	if _parry_buffer > 0.0:
+		_start_parry(move_vec)
 		return true
-	if Input.is_action_just_pressed("parry"):
-		var mdir := _get_mouse_aim_dir()
-		_update_facing_from_vec(mdir if mdir.length() > 0.1 else move_vec)
-		_parry_elapsed = 0.0
-		_parry_ring_alpha = 1.0
-		_parry_fx.queue_redraw()
-		AudioManager.play("parry_stance", -5.0)
-		_set_state(State.PARRY_STANCE)
+	if _attack_buffer > 0.0:
+		_start_combo_1(move_vec)
 		return true
 	return false
 
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion or event is InputEventMouseButton:
+		_mouse_active = true
+
+
 func _get_mouse_aim_dir() -> Vector2:
+	if not _mouse_active:
+		return aim_dir
 	var to_mouse := get_global_mouse_position() - (global_position + Vector2(0.0, -24.0))
 	if to_mouse.length_squared() < 9.0:
 		return aim_dir
@@ -814,18 +923,31 @@ func _get_mouse_aim_dir() -> Vector2:
 
 
 func _handle_idle(move_vec: Vector2, delta: float) -> void:
-	velocity = velocity.move_toward(Vector2.ZERO, 650.0 * delta)
+	velocity = velocity.move_toward(Vector2.ZERO, 850.0 * delta)
 	if _check_combat_transitions(move_vec):
 		return
 	if move_vec.length() > 0.1:
 		_update_facing_from_vec(move_vec)
 		_set_state(State.RUN)
+		_apply_sprite_mode(false, 1, 0.0)
+		return
+
+	_idle_timer += delta
+	var bob := sin(Time.get_ticks_msec() * 0.004) * 0.9
+
+	# Keep facing last direction cleanly when stopping; relax gently to FRONT after 2.4s calm idle!
+	if facing_view != FacingView.FRONT:
+		_apply_sprite_mode(false, 0, bob)
+		if _idle_timer >= 2.4:
+			facing_view = FacingView.FRONT
+			aim_dir = Vector2.DOWN
+			_idle_timer = 0.0
+			_idle_phase = 0
+			_emit_hud_state()
 		return
 
 	# Sheathed front idle cycles smoothly: calm breathing -> Hair Brush (7f) -> rest -> Sleepy Yawn (8f)!
-	_idle_timer += delta
 	if _idle_phase == 0:
-		var bob := sin(Time.get_ticks_msec() * 0.004) * 1.1
 		_weapon_drawn = false
 		_hide_all_sprites()
 		_hand_sword_pivot.visible = false
@@ -836,7 +958,7 @@ func _handle_idle(move_vec: Vector2, delta: float) -> void:
 		_hair_em.frame = 0
 		_hair_sprite.position.y = bob
 		_hair_em.position.y = bob
-		if _idle_timer >= 1.6:
+		if _idle_timer >= 1.8:
 			_idle_timer = 0.0
 			_idle_anim_elapsed = 0.0
 			_idle_phase = 1 if _idle_next_hair else 2
@@ -884,6 +1006,7 @@ func _handle_run(move_vec: Vector2, delta: float) -> void:
 		return
 	if move_vec.length() <= 0.1:
 		_set_state(State.IDLE)
+		_apply_sprite_mode(false, 0, 0.0)
 		return
 	var prev_view := facing_view
 	_update_facing_from_vec(move_vec)
@@ -891,114 +1014,83 @@ func _handle_run(move_vec: Vector2, delta: float) -> void:
 		_emit_hud_state()
 
 	var spd := WALK_SPEED * (1.12 if infusion.current_element == GameState.Element.LIGHTNING else 1.0)
-	velocity = move_vec.normalized() * spd
-	_walk_timer += delta
-	# All 4 directions now have smooth 8-frame walk cycles (~10.5 FPS)!
-	var f_walk := int(_walk_timer * 10.5) % 8
-	if facing_view == FacingView.FRONT:
-		# Frames 1..7 are continuous running/walking stride (skip standing frame 0 during motion)
+	var target_vel := move_vec.normalized() * spd
+	velocity = velocity.move_toward(target_vel, 1350.0 * delta)
+
+	# Sync animation stride rate cleanly to actual ground travel speed!
+	var speed_ratio := clampf(velocity.length() / WALK_SPEED, 0.55, 1.45)
+	_walk_timer += delta * speed_ratio
+	var f_walk := 1
+	if facing_view in [FacingView.LEFT, FacingView.RIGHT]:
+		# Frames 1..6 are pure continuous side walking stride (skip standing frame 0 & closed-feet frame 7!)
+		f_walk = 1 + (int(_walk_timer * 10.5) % 6)
+	else:
+		# Frames 1..7 are continuous front/back stride
 		f_walk = 1 + (int(_walk_timer * 10.5) % 7)
 	_apply_sprite_mode(false, f_walk, 0.0)
 
 
-func _handle_dash(_delta: float) -> void:
+func _handle_dash(move_vec: Vector2, _delta: float) -> void:
 	var spd := DASH_SPEED * (1.2 if infusion.current_element == GameState.Element.LIGHTNING else 1.0)
 	velocity = aim_dir * spd
 	_apply_sprite_mode(false, 1, 0.0)
 	if _state_timer >= 0.19:
 		velocity *= 0.35
-		_set_state(State.IDLE)
+		_finish_action(move_vec)
 
 
-func _handle_combo(delta: float, combo_num: int) -> void:
+func _handle_combo(move_vec: Vector2, delta: float, combo_num: int) -> void:
 	var spd_mult := infusion.get_speed_multiplier()
 	var t := _state_timer * spd_mult
-	velocity = velocity.move_toward(Vector2.ZERO, 520.0 * delta)
+	velocity = velocity.move_toward(Vector2.ZERO, 560.0 * delta)
 
-	var frame_idx := 0
+	var dur := 0.28
+	var dmg := 16.0 + infusion.get_damage_bonus()
+	var knock := 90.0
+	var lunge_spd := 85.0
+	var f_atk := 0
 	var active_hit := false
-	var dur := 0.30
-	var dmg := 16.0
-	var knock := 95.0
 
 	match combo_num:
 		1:
-			dur = 0.30
+			dur = 0.28
 			dmg = 16.0 + infusion.get_damage_bonus()
 			knock = 90.0
-			if t < 0.06:
-				frame_idx = 1
-			elif t < 0.11:
-				frame_idx = 2
-			elif t < 0.19:
-				frame_idx = 3
-				active_hit = true
-				if _state_timer < 0.09:
-					velocity = aim_dir * 75.0
-			elif t < 0.25:
-				frame_idx = 4
-			else:
-				frame_idx = 5
+			lunge_spd = 85.0
 		2:
-			dur = 0.31
+			dur = 0.29
 			dmg = 20.0 + infusion.get_damage_bonus()
-			knock = 120.0
-			if t < 0.06:
-				frame_idx = 2
-			elif t < 0.16:
-				frame_idx = 3
-				active_hit = true
-				if _state_timer < 0.10:
-					velocity = aim_dir * 95.0
-			elif t < 0.23:
-				frame_idx = 4
-			else:
-				frame_idx = 5
+			knock = 115.0
+			lunge_spd = 105.0
 		3:
-			dur = 0.39
+			dur = 0.38
 			dmg = 28.0 + infusion.get_damage_bonus()
 			knock = 165.0
-			if t < 0.08:
-				frame_idx = 2
-			elif t < 0.20:
-				frame_idx = 3
-				active_hit = true
-				if not _wave_spawned:
-					_wave_spawned = true
-					_spawn_arcane_wave(dmg * 0.72)
-					EventBus.screen_shake_requested.emit(3.0, 0.12)
-				if _state_timer < 0.12:
-					velocity = aim_dir * 120.0
-			elif t < 0.30:
-				frame_idx = 4
-			else:
-				frame_idx = 5
+			lunge_spd = 135.0
 
-	# All 4 directions now use gorgeous hand-drawn 8-frame attack sprites!
 	var prog := clampf(t / maxf(dur, 0.01), 0.0, 1.0)
-	var f_atk := 0
 	if combo_num == 1:
 		# Summon (0) -> Charge (1) -> Slash arc (2)
-		f_atk = 0 if prog < 0.20 else (1 if prog < 0.42 else 2)
-		active_hit = prog >= 0.38 and prog < 0.78
-		if _state_timer < 0.09 and active_hit:
-			velocity = aim_dir * 75.0
+		f_atk = 0 if prog < 0.18 else (1 if prog < 0.38 else 2)
+		active_hit = prog >= 0.35 and prog < 0.78
 	elif combo_num == 2:
 		# Peak crescent strike (3) -> Follow-through sweep (4)
 		f_atk = 3 if prog < 0.48 else 4
-		active_hit = prog >= 0.15 and prog < 0.72
-		if _state_timer < 0.10 and active_hit:
-			velocity = aim_dir * 95.0
+		active_hit = prog >= 0.16 and prog < 0.72
 	else:
 		# Grand combo finisher: Dispersal burst (5) -> Spin arc (6) -> Settle stance (7)
-		f_atk = 5 if prog < 0.28 else (6 if prog < 0.68 else 7)
-		active_hit = prog >= 0.14 and prog < 0.62
-		if active_hit and not _wave_spawned:
+		f_atk = 5 if prog < 0.26 else (6 if prog < 0.68 else 7)
+		active_hit = prog >= 0.16 and prog < 0.64
+		if prog >= 0.22 and not _wave_spawned:
 			_wave_spawned = true
 			_spawn_arcane_wave(dmg * 0.72)
 			EventBus.screen_shake_requested.emit(3.0, 0.12)
-		if _state_timer < 0.12 and active_hit:
-			velocity = aim_dir * 120.0
+
+	# Single crisp directional lunge right as the active slash frame strikes!
+	if active_hit and not _lunge_applied:
+		_lunge_applied = true
+		velocity = aim_dir * lunge_spd
+
 	_apply_sprite_mode(true, f_atk, 0.0)
 
 	_hitbox.monitoring = active_hit
@@ -1007,15 +1099,19 @@ func _handle_combo(delta: float, combo_num: int) -> void:
 
 	if t >= dur:
 		if _combo_queued and combo_num < 3:
+			# Refresh mouse aim seamlessly between chained combo strikes!
+			_update_facing_from_vec(_get_mouse_aim_dir())
 			GameState.spend_stamina(6.0)
 			if combo_num == 1:
 				AudioManager.play("sword_whoosh_2", -2.5)
 				_set_state(State.COMBO_2)
+				_apply_sprite_mode(true, 3, 0.0)
 			else:
 				AudioManager.play("sword_whoosh_3", -1.5)
 				_set_state(State.COMBO_3)
+				_apply_sprite_mode(true, 5, 0.0)
 		else:
-			_set_state(State.IDLE)
+			_finish_action(move_vec)
 
 
 func _spawn_slash_arc(combo_num: int) -> void:
@@ -1030,11 +1126,20 @@ func _spawn_slash_arc(combo_num: int) -> void:
 
 
 func _check_sword_hits(dmg: float, knock: float, is_finisher: bool) -> void:
-	for body in _hitbox.get_overlapping_bodies():
-		if body.has_method("take_hit") and not _attack_hit_ids.has(body.get_instance_id()):
-			_attack_hit_ids[body.get_instance_id()] = true
-			var apply_mark := is_finisher or infusion.current_element != GameState.Element.NONE
-			body.take_hit(dmg, infusion.current_element, aim_dir * knock, apply_mark)
+	# Frame-accurate directional arc check (eliminates 1-frame Area2D overlap delay on fast mouse snaps!)
+	var hit_center := global_position + Vector2(0.0, -14.0) + aim_dir * 30.0
+	var hit_radius := 44.0 if is_finisher else 40.0
+	var apply_mark := is_finisher or infusion.current_element != GameState.Element.NONE
+
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(node) or not node.has_method("take_hit"):
+			continue
+		var enemy_node := node as Node2D
+		if enemy_node == null or _attack_hit_ids.has(enemy_node.get_instance_id()):
+			continue
+		if hit_center.distance_to(enemy_node.global_position + Vector2(0.0, -14.0)) <= hit_radius:
+			_attack_hit_ids[enemy_node.get_instance_id()] = true
+			enemy_node.take_hit(dmg, infusion.current_element, aim_dir * knock, apply_mark)
 			EventBus.hitstop_requested.emit(0.04 if not is_finisher else 0.06)
 			EventBus.screen_shake_requested.emit(2.0 if not is_finisher else 3.5, 0.08)
 
@@ -1045,26 +1150,26 @@ func _spawn_arcane_wave(dmg: float) -> void:
 	get_parent().add_child(wave)
 
 
-func _handle_parry(delta: float) -> void:
+func _handle_parry(move_vec: Vector2, delta: float) -> void:
 	_parry_elapsed += delta
-	velocity = velocity.move_toward(Vector2.ZERO, 600.0 * delta)
+	velocity = velocity.move_toward(Vector2.ZERO, 640.0 * delta)
 	_apply_sprite_mode(true, 0 if facing_view == FacingView.FRONT else 1, 0.0)
 	if _state_timer >= 0.28:
-		_set_state(State.IDLE)
+		_finish_action(move_vec)
 
 
-func _handle_parry_counter(delta: float) -> void:
-	velocity = velocity.move_toward(Vector2.ZERO, 500.0 * delta)
+func _handle_parry_counter(move_vec: Vector2, delta: float) -> void:
+	velocity = velocity.move_toward(Vector2.ZERO, 520.0 * delta)
 	var c_frame := 3 if _state_timer < 0.14 else 4
 	if facing_view == FacingView.FRONT:
 		c_frame = 6 if _state_timer < 0.14 else 7
 	_apply_sprite_mode(true, c_frame, 0.0)
 	if _state_timer >= 0.24:
-		_set_state(State.IDLE)
+		_finish_action(move_vec)
 
 
-func _handle_infusing(delta: float) -> void:
-	velocity = velocity.move_toward(Vector2.ZERO, 600.0 * delta)
+func _handle_infusing(move_vec: Vector2, delta: float) -> void:
+	velocity = velocity.move_toward(Vector2.ZERO, 640.0 * delta)
 	var i_frame := 1 if _state_timer < 0.24 else 0
 	if facing_view == FacingView.FRONT:
 		i_frame = 5 if _state_timer < 0.24 else 0
@@ -1073,7 +1178,7 @@ func _handle_infusing(delta: float) -> void:
 		_infuse_applied = true
 		infusion.infuse(_infuse_target_element, 14.0)
 	if _state_timer >= 0.36:
-		_set_state(State.IDLE)
+		_finish_action(move_vec)
 
 
 func _try_start_infusion(element: int) -> void:
@@ -1195,8 +1300,23 @@ func _show_skill_sprite(sprite: Sprite2D, em: Sprite2D, frame_idx: int, flip_lef
 	em.position.y = offset_y
 
 
-func _find_skill_target_pos(_fallback_dist: float) -> Vector2:
-	var target := get_global_mouse_position()
+func _find_skill_target_pos(fallback_dist: float) -> Vector2:
+	var target: Vector2
+	if _mouse_active:
+		target = get_global_mouse_position()
+	else:
+		target = global_position + aim_dir * fallback_dist
+		var best_dist := 240.0
+		for node in get_tree().get_nodes_in_group("enemies"):
+			if not is_instance_valid(node):
+				continue
+			var enemy_node := node as Node2D
+			if enemy_node == null:
+				continue
+			var d := global_position.distance_to(enemy_node.global_position)
+			if d < best_dist:
+				best_dist = d
+				target = enemy_node.global_position
 	target.x = clampf(target.x, BOUNDS_MIN.x + 28.0, BOUNDS_MAX.x - 28.0)
 	target.y = clampf(target.y, BOUNDS_MIN.y + 18.0, BOUNDS_MAX.y - 12.0)
 	return target
@@ -1214,12 +1334,12 @@ func _try_cast_skill_q(_move_vec: Vector2) -> bool:
 	return true
 
 
-func _handle_skill_q(delta: float) -> void:
-	velocity = velocity.move_toward(Vector2.ZERO, 600.0 * delta)
+func _handle_skill_q(move_vec: Vector2, delta: float) -> void:
+	velocity = velocity.move_toward(Vector2.ZERO, 620.0 * delta)
 	var prog := clampf(_state_timer / 0.42, 0.0, 1.0)
 	var f := clampi(int(prog * 5.0), 0, 4)
 	_show_skill_sprite(_skill_q_sprite, _skill_q_em, f, facing < 0.0)
-	if not _skill_action_done and _state_timer >= 0.15:
+	if not _skill_action_done and _state_timer >= 0.14:
 		_skill_action_done = true
 		var dmg := BASE_ATK * 1.00 + infusion.get_damage_bonus()
 		var proj := AstralBladeProjectile.new()
@@ -1229,7 +1349,7 @@ func _handle_skill_q(delta: float) -> void:
 		AudioManager.play("sword_whoosh_2", -1.0, 0.06)
 		EventBus.screen_shake_requested.emit(2.2, 0.08)
 	if _state_timer >= 0.42:
-		_set_state(State.IDLE)
+		_finish_action(move_vec)
 
 
 func _try_cast_skill_w() -> bool:
@@ -1237,14 +1357,17 @@ func _try_cast_skill_w() -> bool:
 		return false
 	if not GameState.spend_stamina(14.0):
 		return false
+	_update_facing_from_vec(_get_mouse_aim_dir())
 	_cd_w = SKILL_CD_W
 	AudioManager.play("sword_whoosh_3", -1.0, 0.05)
 	_set_state(State.SKILL_W)
 	return true
 
 
-func _handle_skill_w(delta: float) -> void:
-	velocity = velocity.move_toward(Vector2.ZERO, 620.0 * delta)
+func _handle_skill_w(move_vec: Vector2, delta: float) -> void:
+	# Allow subtle combat momentum drift during spin slash instead of rigid full-stop!
+	var drift := move_vec.normalized() * 34.0 if move_vec.length() > 0.1 else Vector2.ZERO
+	velocity = velocity.move_toward(drift, 540.0 * delta)
 	var prog := clampf(_state_timer / 0.56, 0.0, 1.0)
 	var f := clampi(int(prog * 8.0), 0, 7)
 	_show_skill_sprite(_skill_w_sprite, _skill_w_em, f, facing < 0.0)
@@ -1272,7 +1395,7 @@ func _handle_skill_w(delta: float) -> void:
 			EventBus.hitstop_requested.emit(0.05)
 			AudioManager.play("parry_clang", -4.0, 0.12)
 	if _state_timer >= 0.56:
-		_set_state(State.IDLE)
+		_finish_action(move_vec)
 
 
 func _try_cast_skill_e(move_vec: Vector2) -> bool:
@@ -1305,12 +1428,12 @@ func _try_cast_skill_e(move_vec: Vector2) -> bool:
 	return true
 
 
-func _handle_skill_e(delta: float) -> void:
-	velocity = velocity.move_toward(Vector2.ZERO, 680.0 * delta)
+func _handle_skill_e(move_vec: Vector2, delta: float) -> void:
+	velocity = velocity.move_toward(Vector2.ZERO, 720.0 * delta)
 	var f := 5 if _state_timer < 0.10 else 4
 	_show_skill_sprite(_skill_blink_sprite, _skill_blink_em, f, facing < 0.0)
-	if _state_timer >= 0.22:
-		_set_state(State.IDLE)
+	if _state_timer >= 0.20:
+		_finish_action(move_vec)
 
 
 func _try_cast_skill_r(_move_vec: Vector2) -> bool:
@@ -1325,8 +1448,8 @@ func _try_cast_skill_r(_move_vec: Vector2) -> bool:
 	return true
 
 
-func _handle_skill_r(delta: float) -> void:
-	velocity = velocity.move_toward(Vector2.ZERO, 620.0 * delta)
+func _handle_skill_r(move_vec: Vector2, delta: float) -> void:
+	velocity = velocity.move_toward(Vector2.ZERO, 640.0 * delta)
 	var prog := clampf(_state_timer / 0.62, 0.0, 1.0)
 	var f := clampi(int(prog * 8.0), 0, 7)
 	_show_skill_sprite(_skill_r_sprite, _skill_r_em, f, facing < 0.0)
@@ -1339,7 +1462,7 @@ func _handle_skill_r(delta: float) -> void:
 		get_parent().add_child(zone)
 		EventBus.status_banner.emit("MƯA SAO (R)!", Color("#8EC5FF"))
 	if _state_timer >= 0.62:
-		_set_state(State.IDLE)
+		_finish_action(move_vec)
 
 
 func _try_cast_skill_ult() -> bool:
@@ -1356,7 +1479,7 @@ func _try_cast_skill_ult() -> bool:
 	return true
 
 
-func _handle_skill_ult(delta: float) -> void:
+func _handle_skill_ult(move_vec: Vector2, delta: float) -> void:
 	velocity = velocity.move_toward(Vector2.ZERO, 700.0 * delta)
 	var dur := 1.25
 	var f := 1
@@ -1372,6 +1495,7 @@ func _handle_skill_ult(delta: float) -> void:
 		var down := clampf((_state_timer - 0.90) / (dur - 0.90), 0.0, 1.0)
 		lift_y = lerpf(-18.0, 0.0, down)
 
+	_lift_y = lift_y
 	_show_skill_sprite(_skill_blink_sprite, _skill_blink_em, f, facing < 0.0, lift_y)
 
 	if not _skill_action_done and _state_timer >= 0.14:
@@ -1384,7 +1508,28 @@ func _handle_skill_ult(delta: float) -> void:
 		EventBus.screen_shake_requested.emit(4.5, 0.35)
 
 	if _state_timer >= dur:
-		_set_state(State.IDLE)
+		_lift_y = 0.0
+		_finish_action(move_vec)
+
+
+func _draw_ground_aim_arc() -> void:
+	var mdir := _get_mouse_aim_dir()
+	var ang := mdir.angle()
+	var col := Color("#8AB8FF") if infusion.current_element == GameState.Element.NONE else infusion.get_color()
+	var alpha := 0.52 if _weapon_drawn else 0.30
+	var arc_col := Color(col.r * 1.4, col.g * 1.4, col.b * 1.7, alpha)
+	# Subtle perspective crescent + tiny pointer chevron under feet aligned to mouse aim
+	var rx := 22.0
+	var ry := 9.0
+	var pts := PackedVector2Array()
+	for i in range(9):
+		var a := ang - 0.45 + 0.90 * (float(i) / 8.0)
+		pts.append(Vector2(cos(a) * rx, sin(a) * ry))
+	_aim_arc_node.draw_polyline(pts, arc_col, 1.6)
+	var tip := Vector2(cos(ang) * (rx + 5.0), sin(ang) * (ry + 2.5))
+	var side_l := Vector2(cos(ang - 0.20) * (rx + 0.5), sin(ang - 0.20) * (ry + 0.3))
+	var side_r := Vector2(cos(ang + 0.20) * (rx + 0.5), sin(ang + 0.20) * (ry + 0.3))
+	_aim_arc_node.draw_colored_polygon(PackedVector2Array([tip, side_l, side_r]), Color(1.5, 1.6, 2.0, alpha * 1.15))
 
 
 func _draw_moon_slash_ring() -> void:
