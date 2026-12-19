@@ -10,7 +10,7 @@ Nguyên mẫu game hành động 2.5D góc nhìn **3/4 Top-Down HD Pixel Art** x
   - Phản kiếm hoàn hảo (Perfect Parry) gây choáng quái, tạo hitstop, rung màn hình và hồi **+25% Linh lực Mèo**.
   - Hoạt ảnh **Bị đánh (`witch_hurt_*`)** 8 frame kèm nháy flash đỏ, giật lùi và khung bất tử i-frames; khi hết HP chuyển sang **Ngã gục (`witch_defeated_*`)** 8 frame với linh hồn tím phát sáng bay lên rồi tự hồi sinh tại Đèn Tinh Linh (hoặc bấm `Space` để đứng dậy nhanh).
 - **Trợ thủ Mèo Đen Linh Lực (Active Companion AI)**:
-  - **Đứng yên biểu cảm 9 frame** (`cat_idle_*`): liếm tay, ngáp và vươn vai khi đứng cạnh phù thủy; tự chuyển sang chạy 4 chân chỉ khi thực sự di chuyển.
+  - **Di chuyển 4 hướng đồng bộ màu sắc** (`cat_walk_front_*`, `cat_walk_back_*` 8 frame + `cat_walk_*` 4 frame) & **đứng yên biểu cảm 9 frame** (`cat_idle_*`: liếm tay, ngáp, vươn vai).
   - **Tự động nhặt Nấm rơi (`LootDrop`)**, bắn tia sao phụ mở Ấn, và **bay vòng hợp lực** khi phù thủy tung Ultimate (`T`).
   - **Nổ Ấn nguyên tố (`F`, CD `2.5s`)** có hoạt ảnh cast riêng cho **Lửa / Băng / Sét** và hiệu ứng riêng: **Arcane** hồi `+12` Stamina, **Lửa** `+25%` dmg + cháy lan AoE `62px`, **Băng** đóng băng choáng `1.35s`, **Sét** giật chuỗi sang tối đa 2 quái + hoàn `5` Linh lực; icon `[F]` tự phát sáng vàng khi có quái mang Ấn.
   - **Mệt ngủ trên vai (`TIRED_SHOULDER`)**: khi Linh lực Mèo `< 15`, mèo nhảy phóc lên vai phù thủy cuộn tròn ngủ `Zzz ♥` (`cat_shoulder_*`, đã tách nền khớp dáng phù thủy) và **nhân đôi tốc độ hồi Linh lực (`+5.0/s`)** tới khi đạt `>= 32`.

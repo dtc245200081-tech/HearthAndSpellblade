@@ -50,6 +50,10 @@ var _shadow: Polygon2D
 var _visual_root: Node2D
 var _walk_sprite: Sprite2D
 var _walk_em: Sprite2D
+var _walk_front_sprite: Sprite2D
+var _walk_front_em: Sprite2D
+var _walk_back_sprite: Sprite2D
+var _walk_back_em: Sprite2D
 var _front_sprite: Sprite2D
 var _front_em: Sprite2D
 var _idle_sprite: Sprite2D
@@ -103,9 +107,15 @@ func _build_visuals() -> void:
 	var ice_em := SpriteHelper.make_emission_material(1.95, Color("#7CE4FF"), 0.0, 5.0, 0.14)
 	var lt_em := SpriteHelper.make_emission_material(2.05, Color("#C48AFF"), 0.0, 8.0, 0.16)
 
-	# 1. Side Walk (4 frames, 48x40, foot=38)
+	# 1. Side Walk (4 frames, 48x40, foot=38) + True Front & Back Walk (8 frames each, 48x40, foot=38!)
 	_walk_sprite = _make_cat_sprite("cat_walk", 4, Vector2(-24, -38))
 	_walk_em = _make_cat_em("cat_walk", 4, Vector2(-24, -38), starry_em)
+
+	_walk_front_sprite = _make_cat_sprite("cat_walk_front", 8, Vector2(-24, -38))
+	_walk_front_em = _make_cat_em("cat_walk_front", 8, Vector2(-24, -38), starry_em)
+
+	_walk_back_sprite = _make_cat_sprite("cat_walk_back", 8, Vector2(-24, -38))
+	_walk_back_em = _make_cat_em("cat_walk_back", 8, Vector2(-24, -38), starry_em)
 
 	# 2. Classic Front Sitting (2 frames, 48x40, foot=38)
 	_front_sprite = _make_cat_sprite("cat_front", 2, Vector2(-24, -38))
@@ -178,7 +188,10 @@ func _make_cat_em(prefix: String, frames: int, off: Vector2, mat: ShaderMaterial
 
 func _hide_all_sprites() -> void:
 	for s in [
-		_walk_sprite, _walk_em, _front_sprite, _front_em,
+		_walk_sprite, _walk_em,
+		_walk_front_sprite, _walk_front_em,
+		_walk_back_sprite, _walk_back_em,
+		_front_sprite, _front_em,
 		_idle_sprite, _idle_em,
 		_cast_fire_sprite, _cast_fire_em,
 		_cast_ice_sprite, _cast_ice_em,
@@ -186,6 +199,23 @@ func _hide_all_sprites() -> void:
 		_shoulder_sprite, _shoulder_em,
 	]:
 		s.visible = false
+
+
+func _show_directional_walk(move_vec: Vector2, speed: float, delta: float) -> void:
+	_walk_timer += delta * clampf(speed / 75.0, 0.65, 1.55)
+	if absf(move_vec.x) > 2.0:
+		_facing = 1.0 if move_vec.x > 0.0 else -1.0
+	if absf(move_vec.y) > absf(move_vec.x) * 1.05:
+		var f8 := int(_walk_timer * 10.5) % 8
+		if move_vec.y > 0.0:
+			_show_sprite(_walk_front_sprite, _walk_front_em, f8, false)
+			_eye_light.position.x = 0.0
+		else:
+			_show_sprite(_walk_back_sprite, _walk_back_em, f8, false)
+			_eye_light.position.x = 0.0
+	else:
+		var f4 := int(_walk_timer * 8.5) % 4
+		_show_sprite(_walk_sprite, _walk_em, f4, _facing < 0.0)
 
 
 func _show_sprite(spr: Sprite2D, em: Sprite2D, frame_idx: int, flip_left: bool) -> void:
@@ -304,18 +334,14 @@ func _handle_follow(delta: float) -> void:
 	if dist > 4.0:
 		global_position = global_position.lerp(desired, follow_rate * delta)
 
+	var move_delta := desired - prev_pos
 	var speed := prev_pos.distance_to(global_position) / maxf(delta, 0.001)
-	var move_dx := desired.x - prev_pos.x
 
 	if speed > 14.0:
-		# Actually moving -> play 4-frame side walk cycle synced to movement!
+		# Actually moving -> true 4-directional walk (Front 8f / Back 8f / Side 4f)!
 		_idle_playing = false
 		_idle_timer = 0.0
-		if absf(move_dx) > 2.0:
-			_facing = 1.0 if move_dx > 0.0 else -1.0
-		_walk_timer += delta * clampf(speed / 75.0, 0.65, 1.55)
-		var wf := int(_walk_timer * 8.5) % 4
-		_show_sprite(_walk_sprite, _walk_em, wf, _facing < 0.0)
+		_show_directional_walk(move_delta, speed, delta)
 	else:
 		# Standing still -> play expressive 9-frame idle (stand -> paw-lick -> yawn -> big stretch)!
 		if absf(target_player.facing) > 0.1:
@@ -365,8 +391,7 @@ func _handle_fetch_loot(delta: float) -> void:
 
 	global_position = global_position.move_toward(tgt_pos, 148.0 * delta)
 	_lift_y = -absf(sin(_time * 12.0)) * 3.5
-	_walk_timer += delta * 1.4
-	_show_sprite(_walk_sprite, _walk_em, int(_walk_timer * 10.0) % 4, _facing < 0.0)
+	_show_directional_walk(to_loot, 130.0, delta)
 
 	if dist <= 16.0:
 		_loot_target.collect_by_cat()
