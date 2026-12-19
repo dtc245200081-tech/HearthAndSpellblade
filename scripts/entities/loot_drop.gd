@@ -11,6 +11,7 @@ var _collected: bool = false
 
 
 func setup(p_item_id: String, p_pos: Vector2, p_ground_y: float) -> void:
+	add_to_group("loot")
 	item_id = p_item_id
 	global_position = p_pos
 	ground_y = p_ground_y
@@ -71,6 +72,15 @@ func _process(delta: float) -> void:
 				global_position = global_position.move_toward(p.global_position + Vector2(0, -24), 190.0 * delta)
 			if dist < 24.0:
 				_collect()
+
+
+func is_ready_for_pickup() -> bool:
+	return not _collected and _age > 0.30
+
+
+func collect_by_cat() -> void:
+	if not _collected:
+		_collect()
 
 
 func _collect() -> void:

@@ -6,11 +6,13 @@ Nguyên mẫu game hành động 2.5D góc nhìn **3/4 Top-Down HD Pixel Art** x
 
 - **Di chuyển 8 hướng** mượt mà với 4 bộ sprite riêng (Trực diện / Sau lưng / Trái / Phải) và tự động **cất kiếm** khi đứng yên / di chuyển (kèm idle vuốt tóc & ngáp ngủ).
 - **Hệ thống Chiến đấu & Phản kiếm (Parry)**:
-  - Combo 3 đòn rút kiếm đa hướng có tạo sóng kiếm Arcane ở đòn kết thúc.
+  - Combo 3 đòn đánh thường 9 frame triệu hồi 1 → 3 thanh kiếm tinh tú bay lơ lửng (`witch_basic_attack_*`), nối sóng kiếm Arcane ở đòn kết thúc và tự đổi màu theo hệ Tráng Kiếm.
   - Phản kiếm hoàn hảo (Perfect Parry) gây choáng quái, tạo hitstop, rung màn hình và hồi **+25% Linh lực Mèo**.
-- **Tráng Kiếm Nguyên tố & Nổ Ấn**:
-  - Tráng kiếm **Lửa (`1`)**, **Băng (`2`)**, **Sét (`3`)** để đổi màu hiệu ứng, ánh sáng `PointLight2D`, sát thương cộng thêm, tốc đánh/làm chậm và loại vật phẩm rơi ra từ Quái Nấm.
-  - Gắn Ấn nguyên tố lên kẻ địch và kích nổ diện rộng bằng phím **`F`**.
+- **Trợ thủ Mèo Đen Linh Lực (Active Companion AI)**:
+  - **Đứng yên biểu cảm 9 frame** (`cat_idle_*`): liếm tay, ngáp và vươn vai khi đứng cạnh phù thủy; tự chuyển sang chạy 4 chân chỉ khi thực sự di chuyển.
+  - **Tự động nhặt Nấm rơi (`LootDrop`)**, bắn tia sao phụ mở Ấn, và **bay vòng hợp lực** khi phù thủy tung Ultimate (`T`).
+  - **Nổ Ấn nguyên tố (`F`, CD `2.5s`)** có hoạt ảnh cast riêng cho **Lửa / Băng / Sét** và hiệu ứng riêng: **Arcane** hồi `+12` Stamina, **Lửa** `+25%` dmg + cháy lan AoE `62px`, **Băng** đóng băng choáng `1.35s`, **Sét** giật chuỗi sang tối đa 2 quái + hoàn `5` Linh lực; icon `[F]` tự phát sáng vàng khi có quái mang Ấn.
+  - **Mệt ngủ trên vai (`TIRED_SHOULDER`)**: khi Linh lực Mèo `< 15`, mèo nhảy phóc lên vai phù thủy cuộn tròn ngủ `Zzz ♥` (`cat_shoulder_*`, đã tách nền khớp dáng phù thủy) và **nhân đôi tốc độ hồi Linh lực (`+5.0/s`)** tới khi đạt `>= 32`.
 - **Bộ 5 Kỹ năng Tinh Tú mới (PA1: Action-RPG Chuột + Tay trái)**:
   - Tích hợp 7 sprite sheet nhân vật & VFX (đã xử lý `_diffuse`, `_normal`, `_emission` chuẩn pixel).
   - Ngắm hướng đòn đánh, Parry, **Tinh Kiếm (`Q`)** và điểm rơi **Mưa Sao (`R`)** trực tiếp bằng chuột.

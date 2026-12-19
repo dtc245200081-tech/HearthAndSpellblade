@@ -17,6 +17,7 @@ var _lunge_dir: Vector2 = Vector2.LEFT
 var _state_timer: float = 0.0
 var _anim_timer: float = 0.0
 var _flash_timer: float = 0.0
+var _freeze_timer: float = 0.0
 var _attack_dealt: bool = false
 var _last_hit_element: int = GameState.Element.NONE
 
@@ -82,9 +83,14 @@ func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
 
+	if _freeze_timer > 0.0:
+		_freeze_timer = maxf(_freeze_timer - delta, 0.0)
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
 		_flash_mat.set_shader_parameter("flash_amount", clampf(_flash_timer / 0.12, 0.0, 1.0))
+	elif _freeze_timer > 0.0:
+		_flash_mat.set_shader_parameter("flash_color", Color(0.55, 0.88, 1.0, 1.0))
+		_flash_mat.set_shader_parameter("flash_amount", 0.38)
 	elif state == State.TELEGRAPH:
 		var pulse := 0.25 + 0.35 * absf(sin(Time.get_ticks_msec() * 0.03))
 		_flash_mat.set_shader_parameter("flash_color", Color(1.0, 0.35, 0.25, 1.0))
@@ -143,7 +149,7 @@ func _physics_process(delta: float) -> void:
 			velocity = velocity.move_toward(Vector2.ZERO, 320.0 * delta)
 			_sprite.frame = 1
 			_em.frame = 1
-			if _state_timer >= 1.15:
+			if _freeze_timer <= 0.0 and _state_timer >= 1.15:
 				_set_state(State.CHASE)
 
 	_sprite.flip_h = facing < 0
@@ -209,21 +215,78 @@ func apply_parry_stun(knockback: Vector2) -> void:
 	_set_state(State.STUNNED)
 
 
-func detonate_marks() -> void:
-	if mark_stacks <= 0 or state == State.DEAD:
+func apply_freeze_stun(duration: float = 1.35) -> void:
+	if state == State.DEAD:
 		return
-	var total_dmg := 18.0 * float(mark_stacks)
+	_freeze_timer = maxf(_freeze_timer, duration)
+	velocity = Vector2.ZERO
+	_set_state(State.STUNNED)
+
+
+func detonate_marks() -> Dictionary:
+	var result := {"element": GameState.Element.NONE, "stacks": 0, "pos": global_position, "chains": []}
+	if mark_stacks <= 0 or state == State.DEAD:
+		return result
+	var stacks := mark_stacks
 	var el := mark_element
+	var base_dmg := 18.0 * float(stacks)
 	mark_stacks = 0
+	EventBus.enemy_mark_changed.emit(self, 0, GameState.element_key(el))
+
+	var label_txt := "NỔ ẤN! %d" % int(base_dmg)
+	var total_dmg := base_dmg
+	var chains: Array[Vector2] = []
+
+	match el:
+		GameState.Element.FIRE:
+			# Fire Mark: +25% burst damage + 58px fiery AoE splash to nearby enemies!
+			total_dmg = base_dmg * 1.25
+			label_txt = "NỔ LỬA! %d" % int(total_dmg)
+			for node in get_tree().get_nodes_in_group("enemies"):
+				if node == self or not is_instance_valid(node) or not node.has_method("take_hit"):
+					continue
+				var other := node as Node2D
+				if other != null and global_position.distance_to(other.global_position) <= 62.0:
+					var kb: Vector2 = (other.global_position - global_position).normalized() * 110.0
+					other.take_hit(total_dmg * 0.55, el, kb, false)
+		GameState.Element.ICE:
+			# Ice Mark: Freezes & stuns the target solid for 1.35s!
+			label_txt = "ĐÓNG BĂNG! %d" % int(total_dmg)
+			apply_freeze_stun(1.35)
+		GameState.Element.LIGHTNING:
+			# Lightning Mark: Chains electric arcs to up to 2 nearby enemies (60% dmg) + refunds +5 Cat Mana!
+			label_txt = "SÉT LAN! %d" % int(total_dmg)
+			GameState.add_cat_mana(5.0)
+			var chained := 0
+			for node in get_tree().get_nodes_in_group("enemies"):
+				if chained >= 2:
+					break
+				if node == self or not is_instance_valid(node) or not node.has_method("take_hit"):
+					continue
+				var other := node as Node2D
+				if other != null and global_position.distance_to(other.global_position) <= 125.0:
+					chained += 1
+					chains.append(other.global_position + Vector2(0.0, -20.0))
+					other.take_hit(total_dmg * 0.60, el, Vector2.ZERO, false)
+		_:
+			# Arcane Mark: Restores +12 Stamina to the witch!
+			GameState.add_stamina(12.0)
+
 	var ft := FloatingText.new()
 	var col: Color = GameState.ELEMENT_COLORS.get(el, Color("#FFE066"))
-	ft.setup("BOOM! %d" % int(total_dmg), col, global_position + Vector2(0, -60), 0.9)
+	ft.setup(label_txt, col, global_position + Vector2(0, -60), 0.95)
 	get_parent().add_child(ft)
-	# Extra large cross-angle astral impact burst for Arcane Mark Detonation!
+
 	var boom_fx := HitImpactVFX.new()
-	boom_fx.setup(global_position + Vector2(0, -24), el, 1.18, false, 0.35)
+	boom_fx.setup(global_position + Vector2(0, -24), el, 1.24, false, 0.35)
 	get_parent().add_child(boom_fx)
+
+	result["element"] = el
+	result["stacks"] = stacks
+	result["pos"] = global_position + Vector2(0, -22)
+	result["chains"] = chains
 	take_hit(total_dmg, el, Vector2.ZERO, false)
+	return result
 
 
 func _die() -> void:
@@ -268,7 +331,20 @@ func _draw_overlay() -> void:
 		var font := ThemeDB.fallback_font
 		_overlay.draw_string(font, Vector2(-6, -64), "!", HORIZONTAL_ALIGNMENT_CENTER, 12, 14, Color(1.8, 0.55, 0.35, 1.0))
 
-	if state == State.STUNNED:
+	if _freeze_timer > 0.0:
+		# Translucent glowing ice crystal encasing the frozen mushroom!
+		var ice_pts := PackedVector2Array([
+			Vector2(0, -48),
+			Vector2(18, -32),
+			Vector2(15, -2),
+			Vector2(-15, -2),
+			Vector2(-18, -32),
+		])
+		_overlay.draw_colored_polygon(ice_pts, Color(0.45, 0.88, 1.0, 0.38))
+		var rim := ice_pts.duplicate()
+		rim.append(ice_pts[0])
+		_overlay.draw_polyline(rim, Color(1.2, 1.65, 2.0, 0.88), 1.6)
+	elif state == State.STUNNED:
 		var t := Time.get_ticks_msec() * 0.008
 		for i in range(3):
 			var a := t + i * TAU / 3.0

@@ -34,6 +34,8 @@ var _loot_label: Label
 var _banner_label: Label
 var _banner_timer: float = 0.0
 var _skill_slots: Dictionary = {}
+var _cat_marks_count: int = 0
+var _cat_ready_glow: ColorRect
 
 
 func _ready() -> void:
@@ -60,6 +62,7 @@ func _ready() -> void:
 	EventBus.item_collected.connect(_update_loot_hud)
 	EventBus.combat_state_changed.connect(func(s): _state_label.text = s)
 	EventBus.skill_cooldown_updated.connect(_update_skill_slot)
+	EventBus.cat_marks_available.connect(func(cnt: int): _cat_marks_count = cnt)
 
 	_apply_time_mode(TimeMode.NIGHT)
 	_spawn_mushroom(Vector2(175.0, 200.0))
@@ -375,6 +378,14 @@ func _build_hud() -> void:
 		tex_rect.size = Vector2(slot_sz, slot_sz)
 		hud.add_child(tex_rect)
 
+		if sk["id"] == "f":
+			_cat_ready_glow = ColorRect.new()
+			_cat_ready_glow.color = Color(1.0, 0.85, 0.35, 0.0)
+			_cat_ready_glow.position = Vector2(sx - 2.0, slot_y - 2.0)
+			_cat_ready_glow.size = Vector2(slot_sz + 4.0, slot_sz + 4.0)
+			_cat_ready_glow.z_index = -1
+			hud.add_child(_cat_ready_glow)
+
 		var cd_overlay := ColorRect.new()
 		cd_overlay.color = Color(0.02, 0.02, 0.08, 0.74)
 		cd_overlay.position = Vector2(sx, slot_y)
@@ -462,6 +473,11 @@ func _process(delta: float) -> void:
 		_firefly_layer.queue_redraw()
 	if _aim_reticle != null:
 		_aim_reticle.queue_redraw()
+	if _cat_ready_glow != null:
+		if _cat_marks_count > 0:
+			_cat_ready_glow.color.a = 0.45 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.008))
+		else:
+			_cat_ready_glow.color.a = 0.0
 
 	if _banner_timer > 0.0:
 		_banner_timer -= delta
