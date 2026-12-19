@@ -62,7 +62,7 @@ func _ready() -> void:
 	_apply_time_mode(TimeMode.NIGHT)
 	_spawn_mushroom(Vector2(175.0, 200.0))
 	_spawn_mushroom(Vector2(475.0, 255.0))
-	_show_banner("Bộ kỹ năng Tinh Tú mới: [Q] • [U/C] • [E] • [R] • [T/V Ultimate]!", Color("#B8D4FF"))
+	_show_banner("PA1: [WASD] Đi • [Chuột] Đánh/Parry • [Q/E/Space/R/T] Skill • [F] Nổ Ấn!", Color("#B8D4FF"))
 
 
 func _setup_world_environment() -> void:
@@ -299,72 +299,93 @@ func _build_hud() -> void:
 	_banner_label.add_theme_constant_override("shadow_offset_y", 1)
 	hud.add_child(_banner_label)
 
-	# Compact 5-Slot Astral Skill Bar above bottom hint strip
+	# Sleek Icon-Based Action & Skill Bar (PA1: LMB/RMB | Q/E/Space/R/T/F)
 	var skills := [
-		{"id": "q", "key": "Q", "name": "Tinh Kiếm", "col": Color("#7EB6FF")},
-		{"id": "w", "key": "U/C", "name": "Nguyệt Luân", "col": Color("#9A8CFF")},
-		{"id": "e", "key": "E", "name": "Tinh Bộ", "col": Color("#7DE3FF")},
-		{"id": "r", "key": "R", "name": "Mưa Sao", "col": Color("#6AA8FF")},
-		{"id": "ult", "key": "T/V", "name": "ULTIMATE", "col": Color("#D29BFF")},
+		{"id": "lmb", "key": "LMB", "icon": "res://assets/sprites/ui/icon_lmb_attack.png", "col": Color("#AFCFFF")},
+		{"id": "rmb", "key": "RMB", "icon": "res://assets/sprites/ui/icon_rmb_parry.png", "col": Color("#F5DA74")},
+		{"id": "q", "key": "Q", "icon": "res://assets/sprites/ui/icon_q_astral_blade.png", "col": Color("#76B2FF")},
+		{"id": "w", "key": "E", "icon": "res://assets/sprites/ui/icon_e_moon_slash.png", "col": Color("#9E86FF")},
+		{"id": "e", "key": "SPC", "icon": "res://assets/sprites/ui/icon_space_star_blink.png", "col": Color("#70DEFF")},
+		{"id": "r", "key": "R", "icon": "res://assets/sprites/ui/icon_r_falling_stars.png", "col": Color("#60A4FF")},
+		{"id": "ult", "key": "T", "icon": "res://assets/sprites/ui/icon_t_ultimate.png", "col": Color("#E2A8FF")},
+		{"id": "f", "key": "F", "icon": "res://assets/sprites/ui/icon_f_cat_detonate.png", "col": Color("#FFD05C")},
 	]
-	var slot_w := 58.0
-	var slot_h := 24.0
+	var slot_sz := 28.0
 	var gap := 5.0
-	var total_w := slot_w * skills.size() + gap * (skills.size() - 1)
+	var divider_extra := 9.0
+	var total_w := slot_sz * skills.size() + gap * (skills.size() - 1) + divider_extra
 	var start_x := (640.0 - total_w) * 0.5
-	var slot_y := 312.0
+	var slot_y := 304.0
+
+	var bar_bg := ColorRect.new()
+	bar_bg.color = Color(0.04, 0.05, 0.12, 0.62)
+	bar_bg.position = Vector2(start_x - 5.0, slot_y - 3.0)
+	bar_bg.size = Vector2(total_w + 10.0, slot_sz + 12.0)
+	hud.add_child(bar_bg)
+
 	for i in range(skills.size()):
 		var sk: Dictionary = skills[i]
-		var sx := start_x + float(i) * (slot_w + gap)
-		var bg := ColorRect.new()
-		bg.color = Color(0.06, 0.07, 0.16, 0.78)
-		bg.position = Vector2(sx, slot_y)
-		bg.size = Vector2(slot_w, slot_h)
-		hud.add_child(bg)
+		var extra := divider_extra if i >= 2 else 0.0
+		var sx := start_x + float(i) * (slot_sz + gap) + extra
 
-		var border := ColorRect.new()
-		border.color = sk["col"]
-		border.position = Vector2(sx, slot_y)
-		border.size = Vector2(slot_w, 2.0)
-		hud.add_child(border)
+		if i == 2:
+			var sep := ColorRect.new()
+			sep.color = Color(0.65, 0.72, 0.95, 0.35)
+			sep.position = Vector2(sx - 7.0, slot_y + 2.0)
+			sep.size = Vector2(1.0, slot_sz - 4.0)
+			hud.add_child(sep)
 
-		var key_lbl := _make_label(hud, "[%s]" % sk["key"], Vector2(sx + 3, slot_y + 2), sk["col"], 7)
-		var nm_lbl := _make_label(hud, sk["name"], Vector2(sx + 2, slot_y + 11), Color("#EDF2FF"), 6)
-		nm_lbl.size = Vector2(slot_w - 4, 10)
-		nm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		key_lbl.size = Vector2(slot_w - 6, 10)
-		key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var tex_rect := TextureRect.new()
+		tex_rect.texture = load(sk["icon"])
+		tex_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tex_rect.position = Vector2(sx, slot_y)
+		tex_rect.size = Vector2(slot_sz, slot_sz)
+		hud.add_child(tex_rect)
 
 		var cd_overlay := ColorRect.new()
-		cd_overlay.color = Color(0.02, 0.02, 0.08, 0.72)
+		cd_overlay.color = Color(0.02, 0.02, 0.08, 0.74)
 		cd_overlay.position = Vector2(sx, slot_y)
-		cd_overlay.size = Vector2(slot_w, 0.0)
+		cd_overlay.size = Vector2(slot_sz, 0.0)
 		hud.add_child(cd_overlay)
 
-		var cd_lbl := _make_label(hud, "", Vector2(sx, slot_y + 6), Color("#FFF1A8"), 8)
-		cd_lbl.size = Vector2(slot_w, 12)
+		var cd_lbl := _make_label(hud, "", Vector2(sx, slot_y + 8), Color("#FFF1A8"), 8)
+		cd_lbl.size = Vector2(slot_sz, 12)
 		cd_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cd_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.95))
+		cd_lbl.add_theme_constant_override("shadow_offset_y", 1)
+
+		var badge_bg := ColorRect.new()
+		badge_bg.color = Color(0.05, 0.06, 0.14, 0.92)
+		badge_bg.position = Vector2(sx + 2.0, slot_y + slot_sz - 1.0)
+		badge_bg.size = Vector2(slot_sz - 4.0, 9.0)
+		hud.add_child(badge_bg)
+
+		var key_lbl := _make_label(hud, sk["key"], Vector2(sx, slot_y + slot_sz - 2.0), sk["col"], 6)
+		key_lbl.size = Vector2(slot_sz, 10)
+		key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 		_skill_slots[sk["id"]] = {
 			"overlay": cd_overlay,
 			"cd_lbl": cd_lbl,
-			"border": border,
+			"icon": tex_rect,
 			"base_col": sk["col"],
-			"h": slot_h,
+			"h": slot_sz,
 		}
 
 	var bot := ColorRect.new()
 	bot.color = Color(0.05, 0.05, 0.12, 0.72)
-	bot.position = Vector2(0, 340)
-	bot.size = Vector2(640, 20)
+	bot.position = Vector2(0, 342)
+	bot.size = Vector2(640, 18)
 	hud.add_child(bot)
 
 	var hint := _make_label(
 		hud,
-		"[WASD] Đi  •  [Q/U/E/R/T] 5 Skill  •  [J] Combo  •  [K] Parry  •  [1/2/3] Hệ  •  [F] Nổ Ấn  •  [G] Gọi Nấm  •  [Tab] Ngày/Đêm",
-		Vector2(4, 343),
+		"[WASD] Đi  •  [Chuột Trái/Phải] Đánh/Parry  •  [Q] Kiếm  •  [E] Nguyệt  •  [Space] Tinh Bộ  •  [R] Mưa Sao  •  [T] Ult  •  [F] Nổ Ấn  •  [1/2/3] Hệ  •  [F1] Nấm  •  [F2] Đêm/Ngày",
+		Vector2(2, 345),
 		Color("#DCE8F2"),
-		7
+		6
 	)
 	hint.size = Vector2(632, 16)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -547,13 +568,13 @@ func _update_skill_slot(skill_id: String, time_left: float, max_cd: float) -> vo
 	var slot: Dictionary = _skill_slots[skill_id]
 	var ov: ColorRect = slot["overlay"]
 	var lbl: Label = slot["cd_lbl"]
-	var border: ColorRect = slot["border"]
+	var icon_rect: TextureRect = slot["icon"]
 	if time_left > 0.01:
 		var ratio := clampf(time_left / maxf(max_cd, 0.01), 0.0, 1.0)
 		ov.size.y = float(slot["h"]) * ratio
 		lbl.text = "%.1f" % time_left
-		border.color = Color(0.35, 0.35, 0.45, 0.8)
+		icon_rect.modulate = Color(0.62, 0.62, 0.72, 1.0)
 	else:
 		ov.size.y = 0.0
 		lbl.text = ""
-		border.color = slot["base_col"]
+		icon_rect.modulate = Color.WHITE

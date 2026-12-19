@@ -11,40 +11,40 @@ Nguyên mẫu game hành động 2.5D góc nhìn **3/4 Top-Down HD Pixel Art** x
 - **Tráng Kiếm Nguyên tố & Nổ Ấn**:
   - Tráng kiếm **Lửa (`1`)**, **Băng (`2`)**, **Sét (`3`)** để đổi màu hiệu ứng, ánh sáng `PointLight2D`, sát thương cộng thêm, tốc đánh/làm chậm và loại vật phẩm rơi ra từ Quái Nấm.
   - Gắn Ấn nguyên tố lên kẻ địch và kích nổ diện rộng bằng phím **`F`**.
-- **Bộ 5 Kỹ năng Tinh Tú mới**:
+- **Bộ 5 Kỹ năng Tinh Tú mới (PA1: Action-RPG Chuột + Tay trái)**:
   - Tích hợp 7 sprite sheet nhân vật & VFX (đã xử lý `_diffuse`, `_normal`, `_emission` chuẩn pixel).
+  - Ngắm hướng đòn đánh, Parry, **Tinh Kiếm (`Q`)** và điểm rơi **Mưa Sao (`R`)** trực tiếp bằng chuột.
   - Tự động nhuộm màu VFX & gắn Ấn theo hệ đang tráng kiếm (`Arcane` / `Lửa` / `Băng` / `Sét`).
-  - Có thanh hiển thị 5 ô skill kèm đếm ngược cooldown trực tiếp trên HUD.
+  - Thanh hành động gồm **8 icon pixel tự tạo** (`LMB / RMB | Q / E / Space / R / T / F`) kèm đếm ngược cooldown trực tiếp trên HUD.
 
 ## Bảng kỹ năng Tinh Tú
 
 Base ATK mặc định: `20` (cộng thêm bonus từ hệ đang tráng kiếm).
 
-| Phím | Kỹ năng | Sát thương | Cooldown | Tiêu hao | Mô tả |
-|---|---|---:|---:|---:|---|
-| **`Q`** | **Tinh Kiếm (Astral Blade)** | `100%` | `1.2s` | `8` Stamina | Triệu hồi kiếm ánh trăng phóng thẳng về phía trước, xuyên qua nhiều kẻ địch. |
-| **`U` / `C`** | **Nguyệt Luân (Moon Slash)** | `150%` | `3.0s` | `14` Stamina | Xoay người tạo vòng chém ma thuật quanh cơ thể (bán kính `78px`) kèm đẩy lùi mạnh. |
-| **`E`** | **Tinh Bộ (Star Blink)** | — | `2.5s` | `12` Stamina | Biến mất trong khói sao, dịch chuyển `96px`, bất tử né đòn (`0.36s`), để lại 2 bóng ma phía sau. Có thể dùng để hủy combo thường. |
-| **`R`** | **Mưa Sao (Falling Stars)** | `250%` | `6.0s` | `18` Stamina | Tự khóa vào kẻ địch gần nhất (hoặc phía trước), triệu hồi mưa kiếm & sao băng 3 đợt liên tiếp kèm vùng sát thương phép thuật. |
-| **`T` / `V`** | **Thiên Hà Diệt Thế (Astral Apocalypse)** | `500%` | `14.0s` | `35` Linh lực | Bay lên giữa vòng ma pháp khổng lồ, đại kiếm tinh tú giáng xuống kèm mưa kiếm hai bên, chớp sáng, hitstop và rung màn hình mạnh. |
+| Phím | Icon | Kỹ năng | Sát thương | Cooldown | Tiêu hao | Mô tả |
+|---|---|---|---:|---:|---:|---|
+| **`Q`** | `icon_q_astral_blade.png` | **Tinh Kiếm (Astral Blade)** | `100%` | `1.2s` | `8` Stamina | Triệu hồi kiếm ánh trăng phóng thẳng theo hướng chuột, xuyên qua nhiều kẻ địch. |
+| **`E`** | `icon_e_moon_slash.png` | **Nguyệt Luân (Moon Slash)** | `150%` | `3.0s` | `14` Stamina | Xoay người tạo vòng chém ma thuật quanh cơ thể (bán kính `78px`) kèm đẩy lùi mạnh. |
+| **`Space`** *(hoặc `Shift`)* | `icon_space_star_blink.png` | **Tinh Bộ (Star Blink)** | — | `2.5s` | `12` Stamina | Gộp thay cho nút Dash cũ: biến mất trong khói sao, dịch chuyển `96px`, bất tử né đòn (`0.36s`), để lại 2 bóng ma phía sau. Có thể dùng để hủy combo thường. |
+| **`R`** | `icon_r_falling_stars.png` | **Mưa Sao (Falling Stars)** | `250%` | `6.0s` | `18` Stamina | Triệu hồi mưa kiếm & sao băng 3 đợt liên tiếp tại vị trí chuột kèm vùng sát thương phép thuật. |
+| **`T`** | `icon_t_ultimate.png` | **Thiên Hà Diệt Thế (Astral Apocalypse)** | `500%` | `14.0s` | `35` Linh lực | Bay lên giữa vòng ma pháp khổng lồ, đại kiếm tinh tú giáng xuống kèm mưa kiếm hai bên, chớp sáng, hitstop và rung màn hình mạnh. |
 
-## Điều khiển
+## Điều khiển (Chuẩn Action-RPG — PA1)
 
 | Phím | Hành động |
 |---|---|
-| `W / A / S / D` hoặc `↑ / ↓ / ← / →` | Di chuyển 8 hướng |
-| `J` / `Z` / Chuột trái | Rút kiếm đánh Combo 3 đòn |
-| `K` / `X` / Chuột phải | Phản kiếm (Parry) |
-| `Shift` / `Space` | Lướt (Dash) |
+| `W / A / S / D` *(hoặc `↑ ↓ ← →`)* | Di chuyển 8 hướng |
+| `Chuột trái (LMB)` | Đánh thường Combo 3 đòn (hướng theo chuột) |
+| `Chuột phải (RMB)` | Phản kiếm / Parry (hướng theo chuột) |
+| `Space` / `Shift` | **Tinh Bộ** — dịch chuyển né đòn bất tử |
+| `Q` | **Tinh Kiếm** (phóng theo chuột) |
+| `E` | **Nguyệt Luân** (xoay chém AoE đẩy lùi) |
+| `R` | **Mưa Sao** (thả tại vị trí chuột) |
+| `T` | **Ultimate: Thiên Hà Diệt Thế** |
+| `F` | **Nổ Ấn Mèo** |
 | `1` / `2` / `3` | Tráng Kiếm: Lửa / Băng / Sét |
-| `Q` | Kỹ năng: Tinh Kiếm |
-| `U` / `C` | Kỹ năng: Nguyệt Luân |
-| `E` | Kỹ năng: Tinh Bộ |
-| `R` | Kỹ năng: Mưa Sao |
-| `T` / `V` | Ultimate: Thiên Hà Diệt Thế |
-| `F` | Nổ Ấn Mèo (đã dời từ `E`) |
-| `G` | Gọi thêm Quái Nấm (đã dời từ `R`) |
-| `Tab` / `N` | Đổi thời điểm: Đêm / Hoàng hôn / Ngày |
+| `F1` | Debug: Gọi thêm Quái Nấm |
+| `F2` | Debug: Đổi thời điểm (Đêm / Hoàng hôn / Ngày) |
 
 ## Cấu trúc dự án
 

@@ -34,10 +34,10 @@ const STATE_NAMES := {
 	State.PARRY_COUNTER: "PARRY_COUNTER",
 	State.INFUSING: "INFUSING",
 	State.SKILL_Q: "TINH KIẾM (Q)",
-	State.SKILL_W: "NGUYỆT LUÂN (U/C)",
-	State.SKILL_E: "TINH BỘ (E)",
+	State.SKILL_W: "NGUYỆT LUÂN (E)",
+	State.SKILL_E: "TINH BỘ (SPACE)",
 	State.SKILL_R: "MƯA SAO (R)",
-	State.SKILL_ULT: "THIÊN HÀ DIỆT THẾ",
+	State.SKILL_ULT: "THIÊN HÀ DIỆT THẾ (T)",
 }
 
 const VIEW_NAMES := {
@@ -717,8 +717,8 @@ func _physics_process(delta: float) -> void:
 
 	var move_vec := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 
-	# Allow E – Tinh Bộ (Star Blink) to cancel even normal attacks for snappy dodge feel!
-	if Input.is_action_just_pressed("skill_e") and state in [State.IDLE, State.RUN, State.COMBO_1, State.COMBO_2, State.COMBO_3]:
+	# Allow Space/Shift – Tinh Bộ (Star Blink) to cancel normal combos (replaces separate Dash)!
+	if (Input.is_action_just_pressed("skill_e") or Input.is_action_just_pressed("dash")) and state in [State.IDLE, State.RUN, State.COMBO_1, State.COMBO_2, State.COMBO_3]:
 		if _try_cast_skill_e(move_vec):
 			return
 
@@ -787,30 +787,30 @@ func _physics_process(delta: float) -> void:
 
 func _check_combat_transitions(move_vec: Vector2) -> bool:
 	if _attack_buffer > 0.0:
-		if move_vec.length() > 0.1:
-			_update_facing_from_vec(move_vec)
+		var mdir := _get_mouse_aim_dir()
+		_update_facing_from_vec(mdir if mdir.length() > 0.1 else move_vec)
 		_attack_buffer = 0.0
 		GameState.spend_stamina(6.0)
 		AudioManager.play("sword_whoosh_1", -3.0)
 		_set_state(State.COMBO_1)
 		return true
 	if Input.is_action_just_pressed("parry"):
-		if move_vec.length() > 0.1:
-			_update_facing_from_vec(move_vec)
+		var mdir := _get_mouse_aim_dir()
+		_update_facing_from_vec(mdir if mdir.length() > 0.1 else move_vec)
 		_parry_elapsed = 0.0
 		_parry_ring_alpha = 1.0
 		_parry_fx.queue_redraw()
 		AudioManager.play("parry_stance", -5.0)
 		_set_state(State.PARRY_STANCE)
 		return true
-	if Input.is_action_just_pressed("dash") and GameState.spend_stamina(14.0):
-		if move_vec.length() > 0.1:
-			_update_facing_from_vec(move_vec)
-		_invuln_timer = 0.20
-		AudioManager.play("dash", -4.0)
-		_set_state(State.DASH)
-		return true
 	return false
+
+
+func _get_mouse_aim_dir() -> Vector2:
+	var to_mouse := get_global_mouse_position() - (global_position + Vector2(0.0, -24.0))
+	if to_mouse.length_squared() < 9.0:
+		return aim_dir
+	return to_mouse.normalized()
 
 
 func _handle_idle(move_vec: Vector2, delta: float) -> void:
@@ -1195,28 +1195,19 @@ func _show_skill_sprite(sprite: Sprite2D, em: Sprite2D, frame_idx: int, flip_lef
 	em.position.y = offset_y
 
 
-func _find_skill_target_pos(fallback_dist: float) -> Vector2:
-	var best_pos := global_position + aim_dir * fallback_dist
-	var best_dist := 240.0
-	for node in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(node):
-			continue
-		var d := global_position.distance_to(node.global_position)
-		if d < best_dist:
-			best_dist = d
-			best_pos = node.global_position
-	best_pos.x = clampf(best_pos.x, BOUNDS_MIN.x + 28.0, BOUNDS_MAX.x - 28.0)
-	best_pos.y = clampf(best_pos.y, BOUNDS_MIN.y + 18.0, BOUNDS_MAX.y - 12.0)
-	return best_pos
+func _find_skill_target_pos(_fallback_dist: float) -> Vector2:
+	var target := get_global_mouse_position()
+	target.x = clampf(target.x, BOUNDS_MIN.x + 28.0, BOUNDS_MAX.x - 28.0)
+	target.y = clampf(target.y, BOUNDS_MIN.y + 18.0, BOUNDS_MAX.y - 12.0)
+	return target
 
 
-func _try_cast_skill_q(move_vec: Vector2) -> bool:
+func _try_cast_skill_q(_move_vec: Vector2) -> bool:
 	if _cd_q > 0.0:
 		return false
 	if not GameState.spend_stamina(8.0):
 		return false
-	if move_vec.length() > 0.1:
-		_update_facing_from_vec(move_vec)
+	_update_facing_from_vec(_get_mouse_aim_dir())
 	_cd_q = SKILL_CD_Q
 	AudioManager.play("sword_whoosh_1", -1.5, 0.08)
 	_set_state(State.SKILL_Q)
@@ -1289,7 +1280,7 @@ func _try_cast_skill_e(move_vec: Vector2) -> bool:
 		return false
 	if not GameState.spend_stamina(12.0):
 		return false
-	var blink_dir := move_vec.normalized() if move_vec.length() > 0.1 else aim_dir
+	var blink_dir := move_vec.normalized() if move_vec.length() > 0.1 else _get_mouse_aim_dir()
 	_update_facing_from_vec(blink_dir)
 	_cd_e = SKILL_CD_E
 	_invuln_timer = 0.36
@@ -1322,13 +1313,12 @@ func _handle_skill_e(delta: float) -> void:
 		_set_state(State.IDLE)
 
 
-func _try_cast_skill_r(move_vec: Vector2) -> bool:
+func _try_cast_skill_r(_move_vec: Vector2) -> bool:
 	if _cd_r > 0.0:
 		return false
 	if not GameState.spend_stamina(18.0):
 		return false
-	if move_vec.length() > 0.1:
-		_update_facing_from_vec(move_vec)
+	_update_facing_from_vec(_get_mouse_aim_dir())
 	_cd_r = SKILL_CD_R
 	AudioManager.play("infuse_ice", -2.0, 0.05)
 	_set_state(State.SKILL_R)
