@@ -89,14 +89,20 @@ func spend_stamina(amount: float) -> bool:
 
 
 func damage_player(amount: float) -> void:
+	if hp <= 0.0:
+		return
 	hp = clampf(hp - amount, 0.0, max_hp)
 	EventBus.player_stats_changed.emit(hp, max_hp, stamina, max_stamina)
 	if hp <= 0.0:
-		# Prototype auto-revive so combat sandbox stays effortless
-		hp = max_hp
-		stamina = max_stamina
-		EventBus.player_stats_changed.emit(hp, max_hp, stamina, max_stamina)
-		EventBus.status_banner.emit("Hồi phục tại Đèn Tinh Linh!", Color("#7CE0C3"))
+		EventBus.player_defeated.emit()
+
+
+func revive_player() -> void:
+	hp = max_hp
+	stamina = max_stamina
+	EventBus.player_stats_changed.emit(hp, max_hp, stamina, max_stamina)
+	EventBus.player_revived.emit()
+	EventBus.status_banner.emit("Hồi phục tại Đèn Tinh Linh!", Color("#7CE0C3"))
 
 
 func add_item(item_id: String, amount: int = 1) -> void:

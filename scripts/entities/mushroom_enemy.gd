@@ -110,10 +110,10 @@ func _physics_process(delta: float) -> void:
 		State.IDLE:
 			velocity = velocity.move_toward(Vector2.ZERO, 350.0 * delta)
 			_anim_step(delta, 0.32, [0, 1])
-			if player and global_position.distance_to(player.global_position) < 280.0:
+			if player and not player.is_defeated() and global_position.distance_to(player.global_position) < 280.0:
 				_set_state(State.CHASE)
 		State.CHASE:
-			if player == null:
+			if player == null or player.is_defeated():
 				_set_state(State.IDLE)
 			else:
 				var to_p := player.global_position - global_position

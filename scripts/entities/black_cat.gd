@@ -229,8 +229,15 @@ func _process(delta: float) -> void:
 		_state_timer = 0.0
 		_shoulder_phase = 0
 
+	# If witch is defeated, hop down beside her instead of floating in mid-air above her lying body!
+	if target_player.is_defeated() and state == State.TIRED_SHOULDER:
+		state = State.FOLLOW
+		_lift_y = 0.0
+		_visual_root.scale = Vector2.ONE
+		z_index = 0
+
 	# Enter Tired Shoulder Sleep naturally when Cat Mana drops below 15!
-	if state in [State.FOLLOW, State.FETCH_LOOT] and GameState.cat_mana < TIRED_ENTER_MANA:
+	if not target_player.is_defeated() and state in [State.FOLLOW, State.FETCH_LOOT] and GameState.cat_mana < TIRED_ENTER_MANA:
 		_enter_tired_shoulder()
 	elif state == State.TIRED_SHOULDER and GameState.cat_mana >= TIRED_EXIT_MANA:
 		_exit_tired_shoulder()

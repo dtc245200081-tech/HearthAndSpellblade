@@ -19,6 +19,8 @@ enum State {
 	SKILL_E,
 	SKILL_R,
 	SKILL_ULT,
+	HURT,
+	DEFEATED,
 }
 
 enum FacingView { FRONT, BACK, LEFT, RIGHT }
@@ -38,6 +40,8 @@ const STATE_NAMES := {
 	State.SKILL_E: "TINH BỘ (SPACE)",
 	State.SKILL_R: "MƯA SAO (R)",
 	State.SKILL_ULT: "THIÊN HÀ DIỆT THẾ (T)",
+	State.HURT: "BỊ ĐÁNH",
+	State.DEFEATED: "NGÃ GỤC",
 }
 
 const VIEW_NAMES := {
@@ -114,6 +118,12 @@ var _skill_blink_sprite: Sprite2D
 var _skill_blink_em: Sprite2D
 var _skill_r_sprite: Sprite2D
 var _skill_r_em: Sprite2D
+var _hurt_sprite: Sprite2D
+var _hurt_em: Sprite2D
+var _hurt_flash_mat: ShaderMaterial
+var _hurt_flash_timer: float = 0.0
+var _defeated_sprite: Sprite2D
+var _defeated_em: Sprite2D
 var _skill_em_mat: ShaderMaterial
 var _moon_ring_node: Node2D
 var _moon_ring_prog: float = 1.0
@@ -453,6 +463,47 @@ func _build_visuals() -> void:
 	_skill_r_em.material = _skill_em_mat
 	add_child(_skill_r_em)
 
+	# 4e. Hurt (8 frames, 128x96, foot_y=92) & Defeated / KO (8 frames with floating purple soul!)
+	_hurt_flash_mat = SpriteHelper.make_flash_material()
+	_hurt_sprite = Sprite2D.new()
+	_hurt_sprite.texture = SpriteHelper.make_canvas_texture(
+		"res://assets/sprites/witch_spellblade/witch_hurt_diffuse.png",
+		"res://assets/sprites/witch_spellblade/witch_hurt_normal.png"
+	)
+	_hurt_sprite.hframes = 8
+	_hurt_sprite.centered = false
+	_hurt_sprite.offset = Vector2(-64, -92)
+	_hurt_sprite.material = _hurt_flash_mat
+	add_child(_hurt_sprite)
+
+	_hurt_em = Sprite2D.new()
+	_hurt_em.texture = load("res://assets/sprites/witch_spellblade/witch_hurt_emission.png")
+	_hurt_em.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_hurt_em.hframes = 8
+	_hurt_em.centered = false
+	_hurt_em.offset = Vector2(-64, -92)
+	_hurt_em.material = SpriteHelper.make_emission_material(1.75, Color("#C69BFF"), 0.0, 5.0, 0.14)
+	add_child(_hurt_em)
+
+	_defeated_sprite = Sprite2D.new()
+	_defeated_sprite.texture = SpriteHelper.make_canvas_texture(
+		"res://assets/sprites/witch_spellblade/witch_defeated_diffuse.png",
+		"res://assets/sprites/witch_spellblade/witch_defeated_normal.png"
+	)
+	_defeated_sprite.hframes = 8
+	_defeated_sprite.centered = false
+	_defeated_sprite.offset = Vector2(-64, -92)
+	add_child(_defeated_sprite)
+
+	_defeated_em = Sprite2D.new()
+	_defeated_em.texture = load("res://assets/sprites/witch_spellblade/witch_defeated_emission.png")
+	_defeated_em.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_defeated_em.hframes = 8
+	_defeated_em.centered = false
+	_defeated_em.offset = Vector2(-64, -92)
+	_defeated_em.material = SpriteHelper.make_emission_material(1.95, Color("#B98AFF"), 0.0, 4.0, 0.22)
+	add_child(_defeated_em)
+
 	# Expanding Moon Slash ring shockwave overlay (W – Nguyệt Luân)
 	_moon_ring_node = Node2D.new()
 	_moon_ring_node.position = Vector2(0, -18)
@@ -590,6 +641,10 @@ func _hide_all_sprites() -> void:
 	_skill_blink_em.visible = false
 	_skill_r_sprite.visible = false
 	_skill_r_em.visible = false
+	_hurt_sprite.visible = false
+	_hurt_em.visible = false
+	_defeated_sprite.visible = false
+	_defeated_em.visible = false
 
 
 func _apply_sprite_mode(draw_weapon: bool, frame_idx: int, bob_y: float = 0.0) -> void:
@@ -756,6 +811,12 @@ func _finish_action(move_vec: Vector2) -> void:
 func _physics_process(delta: float) -> void:
 	if _invuln_timer > 0.0:
 		_invuln_timer -= delta
+	if _hurt_flash_timer > 0.0:
+		_hurt_flash_timer = maxf(_hurt_flash_timer - delta, 0.0)
+		_hurt_flash_mat.set_shader_parameter("flash_color", Color(1.0, 0.45, 0.45, 1.0))
+		_hurt_flash_mat.set_shader_parameter("flash_amount", clampf(_hurt_flash_timer / 0.16, 0.0, 1.0))
+	else:
+		_hurt_flash_mat.set_shader_parameter("flash_amount", 0.0)
 	if _attack_buffer > 0.0:
 		_attack_buffer -= delta
 	if _parry_buffer > 0.0:
@@ -775,57 +836,60 @@ func _physics_process(delta: float) -> void:
 
 	if state in [State.IDLE, State.RUN]:
 		GameState.add_stamina(22.0 * delta)
-	GameState.add_cat_mana(2.2 * delta)
+	if state != State.DEFEATED:
+		GameState.add_cat_mana(2.2 * delta)
 
 	var move_vec := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 
-	# Buffer combat inputs cleanly across state boundaries
-	if Input.is_action_just_pressed("attack"):
-		_attack_buffer = INPUT_BUFFER_TIME
-		if state in [State.COMBO_1, State.COMBO_2]:
-			_combo_queued = true
-	if Input.is_action_just_pressed("parry"):
-		_parry_buffer = INPUT_BUFFER_TIME
-	if Input.is_action_just_pressed("skill_q"):
-		_queued_skill = "q"
-		_queued_skill_timer = 0.14
-	elif Input.is_action_just_pressed("skill_w"):
-		_queued_skill = "w"
-		_queued_skill_timer = 0.14
-	elif Input.is_action_just_pressed("skill_r"):
-		_queued_skill = "r"
-		_queued_skill_timer = 0.14
-	elif Input.is_action_just_pressed("skill_ult"):
-		_queued_skill = "ult"
-		_queued_skill_timer = 0.14
+	# Block combat input while recoiling from hit or knocked out
+	if state not in [State.HURT, State.DEFEATED]:
+		# Buffer combat inputs cleanly across state boundaries
+		if Input.is_action_just_pressed("attack"):
+			_attack_buffer = INPUT_BUFFER_TIME
+			if state in [State.COMBO_1, State.COMBO_2]:
+				_combo_queued = true
+		if Input.is_action_just_pressed("parry"):
+			_parry_buffer = INPUT_BUFFER_TIME
+		if Input.is_action_just_pressed("skill_q"):
+			_queued_skill = "q"
+			_queued_skill_timer = 0.14
+		elif Input.is_action_just_pressed("skill_w"):
+			_queued_skill = "w"
+			_queued_skill_timer = 0.14
+		elif Input.is_action_just_pressed("skill_r"):
+			_queued_skill = "r"
+			_queued_skill_timer = 0.14
+		elif Input.is_action_just_pressed("skill_ult"):
+			_queued_skill = "ult"
+			_queued_skill_timer = 0.14
 
-	# Space/Shift – Tinh Bộ (Star Blink) can cancel normal attacks & movement immediately (NO early return!)
-	if (Input.is_action_just_pressed("skill_e") or Input.is_action_just_pressed("dash")) and state in [State.IDLE, State.RUN, State.COMBO_1, State.COMBO_2, State.COMBO_3]:
-		_try_cast_skill_e(move_vec)
+		# Space/Shift – Tinh Bộ (Star Blink) can cancel normal attacks & movement immediately (NO early return!)
+		if (Input.is_action_just_pressed("skill_e") or Input.is_action_just_pressed("dash")) and state in [State.IDLE, State.RUN, State.COMBO_1, State.COMBO_2, State.COMBO_3]:
+			_try_cast_skill_e(move_vec)
 
-	if state in [State.IDLE, State.RUN]:
-		if _queued_skill_timer > 0.0 and _queued_skill != "":
-			var sk := _queued_skill
-			var cast_ok := false
-			if sk == "q":
-				cast_ok = _try_cast_skill_q(move_vec)
-			elif sk == "w":
-				cast_ok = _try_cast_skill_w()
-			elif sk == "r":
-				cast_ok = _try_cast_skill_r(move_vec)
-			elif sk == "ult":
-				cast_ok = _try_cast_skill_ult()
-			if cast_ok:
-				_queued_skill = ""
-				_queued_skill_timer = 0.0
-		elif Input.is_action_just_pressed("infuse_fire"):
-			_try_start_infusion(GameState.Element.FIRE)
-		elif Input.is_action_just_pressed("infuse_ice"):
-			_try_start_infusion(GameState.Element.ICE)
-		elif Input.is_action_just_pressed("infuse_lightning"):
-			_try_start_infusion(GameState.Element.LIGHTNING)
-		elif Input.is_action_just_pressed("cat_detonate"):
-			EventBus.cat_detonate_requested.emit(GameState.element_key(infusion.current_element))
+		if state in [State.IDLE, State.RUN]:
+			if _queued_skill_timer > 0.0 and _queued_skill != "":
+				var sk := _queued_skill
+				var cast_ok := false
+				if sk == "q":
+					cast_ok = _try_cast_skill_q(move_vec)
+				elif sk == "w":
+					cast_ok = _try_cast_skill_w()
+				elif sk == "r":
+					cast_ok = _try_cast_skill_r(move_vec)
+				elif sk == "ult":
+					cast_ok = _try_cast_skill_ult()
+				if cast_ok:
+					_queued_skill = ""
+					_queued_skill_timer = 0.0
+			elif Input.is_action_just_pressed("infuse_fire"):
+				_try_start_infusion(GameState.Element.FIRE)
+			elif Input.is_action_just_pressed("infuse_ice"):
+				_try_start_infusion(GameState.Element.ICE)
+			elif Input.is_action_just_pressed("infuse_lightning"):
+				_try_start_infusion(GameState.Element.LIGHTNING)
+			elif Input.is_action_just_pressed("cat_detonate"):
+				EventBus.cat_detonate_requested.emit(GameState.element_key(infusion.current_element))
 
 	_state_timer += delta
 
@@ -858,22 +922,41 @@ func _physics_process(delta: float) -> void:
 			_handle_skill_r(move_vec, delta)
 		State.SKILL_ULT:
 			_handle_skill_ult(move_vec, delta)
+		State.HURT:
+			_handle_hurt(move_vec, delta)
+		State.DEFEATED:
+			_handle_defeated(delta)
 
 	move_and_slide()
 	global_position.x = clampf(global_position.x, BOUNDS_MIN.x, BOUNDS_MAX.x)
 	global_position.y = clampf(global_position.y, BOUNDS_MIN.y, BOUNDS_MAX.y)
 
-	# Sync ground shadow dynamically with levitation height!
-	var lift_ratio := clampf(-_lift_y / 28.0, 0.0, 1.0)
-	var sh_sc := lerpf(1.0, 0.58, lift_ratio)
-	_shadow.scale = Vector2(sh_sc, sh_sc)
-	_shadow.color.a = lerpf(0.45, 0.22, lift_ratio)
+	# Sync ground shadow dynamically with levitation height (and widen slightly when lying defeated!)
+	if state == State.DEFEATED:
+		var flat := clampf(_state_timer / 1.1, 0.0, 1.0)
+		_shadow.scale = Vector2(lerpf(1.0, 1.48, flat), lerpf(1.0, 1.15, flat))
+		_shadow.color.a = 0.42
+	else:
+		var lift_ratio := clampf(-_lift_y / 28.0, 0.0, 1.0)
+		var sh_sc := lerpf(1.0, 0.58, lift_ratio)
+		_shadow.scale = Vector2(sh_sc, sh_sc)
+		_shadow.color.a = lerpf(0.45, 0.22, lift_ratio)
+
+	# Subtle i-frame flicker after taking damage so invulnerability window is clearly readable
+	if _invuln_timer > 0.0 and state in [State.IDLE, State.RUN]:
+		modulate.a = 0.62 if (int(Time.get_ticks_msec() / 65) % 2 == 0) else 1.0
+	else:
+		modulate.a = 1.0
 
 	# Sync directional lighting, particles, parry arc & hitbox cleanly every physics tick
 	var base_e := infusion.get_light_energy() if _weapon_drawn else (1.05 if infusion.current_element != GameState.Element.NONE else 0.78)
+	if state == State.DEFEATED:
+		base_e = 0.45
 	_sword_light.energy = lerpf(_sword_light.energy, base_e, 10.0 * delta)
 	_sync_directional_nodes()
-	_aim_arc_node.queue_redraw()
+	_aim_arc_node.visible = (state != State.DEFEATED)
+	if _aim_arc_node.visible:
+		_aim_arc_node.queue_redraw()
 
 
 func _start_combo_1(move_vec: Vector2) -> void:
@@ -1197,7 +1280,51 @@ func _try_start_infusion(element: int) -> void:
 	_set_state(State.INFUSING)
 
 
+func is_defeated() -> bool:
+	return state == State.DEFEATED
+
+
+func _handle_hurt(move_vec: Vector2, delta: float) -> void:
+	velocity = velocity.move_toward(Vector2.ZERO, 520.0 * delta)
+	var dur := 0.42
+	var prog := clampf(_state_timer / dur, 0.0, 1.0)
+	# Play impact recoil frames 1 -> 2 -> 3 -> 4 -> 5 -> 6 cleanly!
+	var f := clampi(1 + int(prog * 6.0), 1, 6)
+	_show_skill_sprite(_hurt_sprite, _hurt_em, f, facing < 0.0)
+	if _state_timer >= dur:
+		_finish_action(move_vec)
+
+
+func _handle_defeated(delta: float) -> void:
+	velocity = velocity.move_toward(Vector2.ZERO, 480.0 * delta)
+	var collapse_dur := 1.28
+	var f := 7
+	if _state_timer < collapse_dur:
+		var prog := clampf(_state_timer / collapse_dur, 0.0, 1.0)
+		f = clampi(int(prog * 8.0), 0, 7)
+	else:
+		# Gentle floating soul loop (frames 6 <-> 7) while lying knocked out on the grass!
+		f = 6 if (int((_state_timer - collapse_dur) * 3.0) % 2 == 0) else 7
+	_show_skill_sprite(_defeated_sprite, _defeated_em, f, facing < 0.0)
+
+	# Auto-revive after 2.8s (or press Space after collapse finishes to revive early!)
+	var quick_revive := _state_timer >= 1.55 and (Input.is_action_just_pressed("skill_e") or Input.is_action_just_pressed("dash"))
+	if _state_timer >= 2.80 or quick_revive:
+		GameState.revive_player()
+		_invuln_timer = 1.50
+		_parry_ring_alpha = 1.4
+		_parry_fx.queue_redraw()
+		AudioManager.play("infuse_ice", -2.5, 0.08)
+		EventBus.screen_shake_requested.emit(2.5, 0.12)
+		facing_view = FacingView.FRONT
+		aim_dir = Vector2.DOWN
+		_set_state(State.IDLE)
+
+
 func receive_enemy_attack(damage: float, attacker: Node2D) -> bool:
+	if state == State.DEFEATED:
+		return false
+
 	if state == State.PARRY_STANCE and _parry_elapsed <= PERFECT_PARRY_WINDOW:
 		GameState.parry_count += 1
 		GameState.add_cat_mana(25.0)
@@ -1224,14 +1351,35 @@ func receive_enemy_attack(damage: float, attacker: Node2D) -> bool:
 		return false
 
 	GameState.damage_player(damage)
-	_invuln_timer = 0.45
-	AudioManager.play("hit_thud", -3.0)
-	EventBus.screen_shake_requested.emit(3.0, 0.1)
+	AudioManager.play("hit_thud", -2.0)
 	var ft := FloatingText.new()
-	ft.setup("-%d" % int(damage), Color("#FF6B6B"), global_position + Vector2(0, -68.0), 0.7)
+	ft.setup("-%d" % int(damage), Color("#FF6B6B"), global_position + Vector2(0, -68.0), 0.75)
 	get_parent().add_child(ft)
+
 	if attacker:
-		velocity = (global_position - attacker.global_position).normalized() * 115.0
+		var push_dir := (global_position - attacker.global_position).normalized()
+		if push_dir.length_squared() < 0.01:
+			push_dir = Vector2(-facing, 0.0)
+		# Face toward attacker so recoil animation leans naturally away from the impact!
+		if absf(attacker.global_position.x - global_position.x) > 4.0:
+			facing = 1.0 if attacker.global_position.x >= global_position.x else -1.0
+		velocity = push_dir * (145.0 if GameState.hp <= 0.0 else 125.0)
+
+	if GameState.hp <= 0.0:
+		_invuln_timer = 3.20
+		_hurt_flash_timer = 0.22
+		EventBus.hitstop_requested.emit(0.08)
+		EventBus.screen_shake_requested.emit(6.0, 0.24)
+		EventBus.status_banner.emit("Ngã gục! Đèn Tinh Linh đang hồi sinh... (Space để đứng dậy nhanh)", Color("#FFB3C6"))
+		_set_state(State.DEFEATED)
+		_show_skill_sprite(_defeated_sprite, _defeated_em, 0, facing < 0.0)
+	else:
+		_invuln_timer = 0.75
+		_hurt_flash_timer = 0.16
+		EventBus.hitstop_requested.emit(0.035)
+		EventBus.screen_shake_requested.emit(3.5, 0.12)
+		_set_state(State.HURT)
+		_show_skill_sprite(_hurt_sprite, _hurt_em, 1, facing < 0.0)
 	return false
 
 

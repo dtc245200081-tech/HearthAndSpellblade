@@ -5,9 +5,10 @@ Nguyên mẫu game hành động 2.5D góc nhìn **3/4 Top-Down HD Pixel Art** x
 ## Tính năng nổi bật
 
 - **Di chuyển 8 hướng** mượt mà với 4 bộ sprite riêng (Trực diện / Sau lưng / Trái / Phải) và tự động **cất kiếm** khi đứng yên / di chuyển (kèm idle vuốt tóc & ngáp ngủ).
-- **Hệ thống Chiến đấu & Phản kiếm (Parry)**:
-  - Combo 3 đòn đánh thường 9 frame triệu hồi 1 → 3 thanh kiếm tinh tú bay lơ lửng (`witch_basic_attack_*`), nối sóng kiếm Arcane ở đòn kết thúc và tự đổi màu theo hệ Tráng Kiếm.
+- **Hệ thống Chiến đấu, Phản kiếm & Trạng thái HP**:
+  - Combo 3 đòn rút kiếm đa hướng có tạo sóng kiếm Arcane ở đòn kết thúc.
   - Phản kiếm hoàn hảo (Perfect Parry) gây choáng quái, tạo hitstop, rung màn hình và hồi **+25% Linh lực Mèo**.
+  - Hoạt ảnh **Bị đánh (`witch_hurt_*`)** 8 frame kèm nháy flash đỏ, giật lùi và khung bất tử i-frames; khi hết HP chuyển sang **Ngã gục (`witch_defeated_*`)** 8 frame với linh hồn tím phát sáng bay lên rồi tự hồi sinh tại Đèn Tinh Linh (hoặc bấm `Space` để đứng dậy nhanh).
 - **Trợ thủ Mèo Đen Linh Lực (Active Companion AI)**:
   - **Đứng yên biểu cảm 9 frame** (`cat_idle_*`): liếm tay, ngáp và vươn vai khi đứng cạnh phù thủy; tự chuyển sang chạy 4 chân chỉ khi thực sự di chuyển.
   - **Tự động nhặt Nấm rơi (`LootDrop`)**, bắn tia sao phụ mở Ấn, và **bay vòng hợp lực** khi phù thủy tung Ultimate (`T`).
